@@ -46,7 +46,7 @@ import android.os.SystemProperties;
 public final class NanoNativeSession {
     private NanoNativeSession() {}
 
-    /** True while a drastic-nano, azahar-nano or retroarch-nano session owns the panel. */
+    /** True while a drastic-nano, azahar-nano, retroarch-nano or melonds-nano session owns the panel. */
     public static boolean isActive() {
         if ("1".equals(SystemProperties.get("sys.gammaos.drastic_nano.session", "0"))) {
             return true;
@@ -57,9 +57,12 @@ public final class NanoNativeSession {
         if ("1".equals(SystemProperties.get("sys.gammaos.retroarch_nano.session", "0"))) {
             return true;
         }
+        if ("1".equals(SystemProperties.get("sys.gammaos.melonds_nano.session", "0"))) {
+            return true;
+        }
         return "1".equals(SystemProperties.get("sys.gammaos.nano.native_session", "0"))
                 && (serviceAlive("drastic-nano") || serviceAlive("azahar-nano")
-                        || serviceAlive("retroarch-nano"));
+                        || serviceAlive("retroarch-nano") || serviceAlive("melonds-nano"));
     }
 
     /** True while a drastic-nano session is live (it has its own graceful-exit channel). */
