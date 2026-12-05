@@ -2769,6 +2769,19 @@ public final class SystemServer implements Dumpable {
                                 WIFI_APEX_SERVICE_JAR_PATH);
                         Slog.i(TAG, "GammaOS Nano: WiFi stack ready");
                     }
+                    // Wi-Fi Direct: the nano emulators link consoles for local wireless
+                    // play over it (cmd wifip2p, a group of the host's own that the others
+                    // join while they stay on their router). Idle until a client asks: no
+                    // p2p interface exists before that, and it goes again after 150 s idle.
+                    if (context.getPackageManager().hasSystemFeature(
+                            PackageManager.FEATURE_WIFI_DIRECT)
+                            && SystemProperties.getBoolean(
+                                    "persist.gammaos.nano.wifi_direct", true)) {
+                        Slog.i(TAG, "GammaOS Nano: starting Wi-Fi Direct");
+                        mSystemServiceManager.startServiceFromJar(
+                                WIFI_P2P_SERVICE_CLASS, WIFI_APEX_SERVICE_JAR_PATH);
+                        Slog.i(TAG, "GammaOS Nano: Wi-Fi Direct ready");
+                    }
                 } catch (Throwable e) {
                     Slog.e(TAG, "GammaOS Nano: WiFi stack failed", e);
                 }
