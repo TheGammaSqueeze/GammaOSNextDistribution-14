@@ -846,6 +846,10 @@ public class DevelopmentFragment extends SettingsPreferenceFragment
     }
 
     private void updatePasswordSummary() {
+        // GammaOS Nano: the backup service is not started in Nano mode, and the row is hidden
+        if (mBackupManager == null) {
+            return;
+        }
         try {
             if (mBackupManager.hasBackupPassword()) {
                 mPassword.setSummary(R.string.local_backup_password_summary_change);
