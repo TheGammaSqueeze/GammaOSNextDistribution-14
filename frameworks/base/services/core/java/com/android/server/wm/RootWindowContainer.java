@@ -286,10 +286,74 @@ class RootWindowContainer extends WindowContainer<DisplayContent>
                         }
                     }
                     break;
-                case "-e": case "-es":
+                case "-e": case "-es": case "--es":
                     if (i + 2 < tokens.length) {
                         intent.putExtra(tokens[i + 1].trim(), tokens[i + 2].trim());
                         i += 2;
+                    }
+                    break;
+                // Typed extras, as "am start" takes them: emulator templates carry the game
+                // in these (Vita3K: --esa AppStartParameters -r,<title id>). A value that does
+                // not parse leaves the extra out; the launch itself still goes ahead.
+                case "--ez": case "--ei": case "--el": case "--ef": case "--eu":
+                case "--esa": case "--eia": case "--ela": case "--esal": case "--ecn":
+                    if (i + 2 < tokens.length) {
+                        final String key = tokens[i + 1].trim();
+                        final String val = tokens[i + 2].trim();
+                        i += 2;
+                        try {
+                            switch (tok) {
+                                case "--ez": {
+                                    final String v = val.toLowerCase(java.util.Locale.ROOT);
+                                    if (v.equals("true") || v.equals("t") || v.equals("1")) {
+                                        intent.putExtra(key, true);
+                                    } else if (v.equals("false") || v.equals("f") || v.equals("0")) {
+                                        intent.putExtra(key, false);
+                                    }
+                                    break;
+                                }
+                                case "--ei": intent.putExtra(key, Integer.decode(val).intValue()); break;
+                                case "--el": intent.putExtra(key, Long.decode(val).longValue()); break;
+                                case "--ef": intent.putExtra(key, Float.parseFloat(val)); break;
+                                case "--eu": intent.putExtra(key, android.net.Uri.parse(val)); break;
+                                case "--ecn": {
+                                    final ComponentName cn = ComponentName.unflattenFromString(val);
+                                    if (cn != null) intent.putExtra(key, cn);
+                                    break;
+                                }
+                                case "--esa": intent.putExtra(key, nanoSplitList(val)); break;
+                                case "--esal":
+                                    intent.putExtra(key, new java.util.ArrayList<String>(
+                                            java.util.Arrays.asList(nanoSplitList(val))));
+                                    break;
+                                case "--eia": {
+                                    final String[] parts = nanoSplitList(val);
+                                    final int[] out = new int[parts.length];
+                                    for (int k = 0; k < parts.length; k++) out[k] = Integer.decode(parts[k]);
+                                    intent.putExtra(key, out);
+                                    break;
+                                }
+                                case "--ela": {
+                                    final String[] parts = nanoSplitList(val);
+                                    final long[] out = new long[parts.length];
+                                    for (int k = 0; k < parts.length; k++) out[k] = Long.decode(parts[k]);
+                                    intent.putExtra(key, out);
+                                    break;
+                                }
+                            }
+                        } catch (NumberFormatException e) {
+                            Slog.w(TAG, "GammaOS Nano: launch extra " + key + " left out, bad value");
+                        }
+                    }
+                    break;
+                case "--esn":
+                    if (i + 1 < tokens.length) intent.putExtra(tokens[++i].trim(), (String) null);
+                    break;
+                case "-f":
+                    if (i + 1 < tokens.length) {
+                        try {
+                            intent.addFlags(Integer.decode(tokens[++i].trim()));
+                        } catch (NumberFormatException e) { /* the flags are left as they are */ }
                     }
                     break;
                 case "-c":
@@ -304,12 +368,32 @@ class RootWindowContainer extends WindowContainer<DisplayContent>
                 case "--activity-no-history":
                     intent.addFlags(Intent.FLAG_ACTIVITY_NO_HISTORY);
                     break;
+                case "--activity-single-top":
+                    intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                    break;
+                case "--activity-no-animation":
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION);
+                    break;
+                case "--activity-reorder-to-front":
+                    intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+                    break;
+                case "--activity-exclude-from-recents":
+                    intent.addFlags(Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
+                    break;
+                case "--activity-new-task": case "--grant-read-uri-permission":
+                    break;   // (both are set for every launch from the home)
             }
         }
         if (intent.getComponent() == null && fallbackPkg != null) {
             intent.setPackage(fallbackPkg);
         }
         return intent;
+    }
+    /** A list value of a launch extra: parts divided by commas, "\\," for a comma in a part. */
+    private static String[] nanoSplitList(String value) {
+        final String[] parts = value.split("(?<!\\\\),");
+        for (int k = 0; k < parts.length; k++) parts[k] = parts[k].replace("\\,", ",");
+        return parts;
     }
     private static final int NANO_MAX_CRASH_COUNT = 3;
     private static final long NANO_CRASH_WINDOW_MS = 10000; // 10 seconds
