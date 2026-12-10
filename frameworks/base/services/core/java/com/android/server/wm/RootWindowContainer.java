@@ -2706,6 +2706,22 @@ class RootWindowContainer extends WindowContainer<DisplayContent>
             }
             // Remove overlay if launch failed
             hideNanoBlankOverlay();
+            // Nothing in the package can be started (a helper with no launcher screen, or the
+            // package went away). Falling through would bring up the Android launcher with the
+            // Nano home gone and no way back, so the launch is dropped and the home returns.
+            if (taskDisplayArea == nanoTargetTda) {
+                Slog.w(TAG, "GammaOS Nano: could not resolve " + nanoApp
+                        + ", returning to the Nano home");
+                android.os.SystemProperties.set("sys.gammaos.nano.launch_app", "");
+                android.os.SystemProperties.set("sys.gammaos.nano.launch_intent", "");
+                android.os.SystemProperties.set("sys.gammaos.nano.launch_core", "");
+                android.os.SystemProperties.set("sys.gammaos.nano.launch_pending", "0");
+                android.os.SystemProperties.set("sys.gammaos.nano.app_launched", "0");
+                android.os.SystemProperties.set("sys.gammaos.nano.drop_input", "0");
+                clearNanoLaunchRom();
+                nanoReturnHome();
+                return true;
+            }
             Slog.w(TAG, "GammaOS Nano: could not resolve " + nanoApp + ", falling back to home");
             // When the nano target isn't the default TDA (user moved nano to a
             // non-primary display), falling through would try SecondaryDisplayLauncher
@@ -2789,6 +2805,20 @@ class RootWindowContainer extends WindowContainer<DisplayContent>
                        "persist.gammaos.nano.overlay_home", "0"))
                 || "1".equals(android.os.SystemProperties.get(
                        "persist.gammaos.nano.overlay", "0"));
+    }
+
+    /**
+     * GammaOS Nano: put the Nano home back on screen when nothing was started. The resident
+     * overlay is raised when it is alive; before the first app of a session only the DRM home
+     * exists, and that one is started again.
+     */
+    private void nanoReturnHome() {
+        final boolean overlayAlive = "running".equals(
+                android.os.SystemProperties.get("init.svc.gammaos-nano-overlay", ""));
+        if (overlayAlive && nanoRaiseOverlay()) return;
+        if ("running".equals(android.os.SystemProperties.get("init.svc.gammaos-nano", ""))) return;
+        showNanoBlankOverlay();
+        android.os.SystemProperties.set("sys.gammaos.nano.restart", "1");
     }
 
     private boolean nanoRaiseOverlay() {

@@ -4948,6 +4948,26 @@ public final class SystemServer implements Dumpable {
             java.util.List<android.content.pm.ResolveInfo> ris =
                     pm.queryIntentActivities(probe,
                             android.content.pm.PackageManager.MATCH_ALL);
+            // Apps made for a television screen carry only a leanback entry; they are just as
+            // launchable, so a package with no plain launcher entry is listed by that one.
+            Intent tvProbe = new Intent(Intent.ACTION_MAIN);
+            tvProbe.addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
+            java.util.List<android.content.pm.ResolveInfo> tvRis =
+                    pm.queryIntentActivities(tvProbe,
+                            android.content.pm.PackageManager.MATCH_ALL);
+            if (tvRis != null && !tvRis.isEmpty()) {
+                java.util.HashSet<String> listed = new java.util.HashSet<>();
+                if (ris == null) ris = new java.util.ArrayList<>();
+                else ris = new java.util.ArrayList<>(ris);
+                for (android.content.pm.ResolveInfo ri : ris) {
+                    if (ri.activityInfo != null) listed.add(ri.activityInfo.packageName);
+                }
+                for (android.content.pm.ResolveInfo ri : tvRis) {
+                    if (ri.activityInfo != null && listed.add(ri.activityInfo.packageName)) {
+                        ris.add(ri);
+                    }
+                }
+            }
             int count = 0;
             if (ris != null) {
                 // Sort by visible label so the picker reads alphabetically.

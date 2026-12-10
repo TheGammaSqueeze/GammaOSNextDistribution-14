@@ -1800,6 +1800,17 @@ public class PhoneWindowManager implements WindowManagerPolicy {
                 // home (the "power hold on the visible home froze it, no menu" bug). So go straight
                 // to the Quick Menu Power submenu instead of toggling show_overlay. Must be checked
                 // BEFORE the !shown branch, because on the home show_overlay is 0.
+                // That needs a home to answer. With neither the home nor the resident overlay
+                // alive (a launch that started nothing) the hold brings the home back instead.
+                final boolean homeAlive = "running".equals(android.os.SystemProperties.get(
+                                "init.svc.gammaos-nano", ""))
+                        || "running".equals(android.os.SystemProperties.get(
+                                "init.svc.gammaos-nano-overlay", ""));
+                if (!homeAlive) {
+                    android.os.SystemProperties.set("sys.gammaos.nano.restart", "1");
+                    Slog.d(TAG, "GammaOS Nano: power long press -> no home running, starting it");
+                    return;
+                }
                 android.os.SystemProperties.set("sys.gammaos.nano.nav", "powermenu");
                 Slog.d(TAG, "GammaOS Nano: power long press -> Quick Menu Power submenu (home visible)");
             } else if (!shown) {
