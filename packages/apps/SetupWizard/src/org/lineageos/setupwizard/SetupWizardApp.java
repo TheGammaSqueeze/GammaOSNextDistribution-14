@@ -72,6 +72,14 @@ public class SetupWizardApp extends Application {
         if (LOGV) {
             Log.v(TAG, "onCreate()");
         }
+        // GammaOS: a console that is set up already has no use for the wizard. Its home activity
+        // goes off again and nothing else is touched (no lock screen change, no status bar
+        // hidden for setup), so the real home comes up.
+        if (SetupWizardUtils.isAlreadySetUp(this)) {
+            Log.i(TAG, "the console is set up already, the wizard's home is switched off");
+            SetupWizardUtils.disableHome(this);
+            return;
+        }
         // Default lockscreen to none before any wizard flow (including GMS) runs.
         new LockPatternUtils(this).setLockScreenDisabled(true, UserHandle.myUserId());
 

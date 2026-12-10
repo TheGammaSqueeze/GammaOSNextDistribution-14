@@ -32,6 +32,22 @@ public class SetupWizardActivity extends AppCompatActivity {
         if (LOGV) {
             Log.v(TAG, "onCreate savedInstanceState=" + savedInstanceState);
         }
+        // GammaOS: started as the home on a console that is set up already (see
+        // SetupWizardUtils.isAlreadySetUp): step aside for the real home.
+        if (SetupWizardUtils.isAlreadySetUp(this)) {
+            Log.i(TAG, "the console is set up already, handing over to the home");
+            SetupWizardUtils.disableHome(this);
+            Intent home = new Intent(Intent.ACTION_MAIN);
+            home.addCategory(Intent.CATEGORY_HOME);
+            home.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try {
+                startActivity(home);
+            } catch (android.content.ActivityNotFoundException e) {
+                Log.w(TAG, "no home to hand over to: " + e);
+            }
+            finish();
+            return;
+        }
         if (SetupWizardUtils.hasLeanback(this) && SetupWizardUtils.hasGMS(this)) {
             finish();
             return;

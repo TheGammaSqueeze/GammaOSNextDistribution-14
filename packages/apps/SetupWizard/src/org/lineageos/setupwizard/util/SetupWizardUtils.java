@@ -240,6 +240,19 @@ public class SetupWizardUtils {
     /**
      * Disable the Home component, which is presumably SetupWizardActivity at this time.
      */
+    /**
+     * GammaOS: the console has been set up already (the nano home's own first-run setup marks
+     * it so), yet this wizard is being started. A boot in Nano mode does not scan this package,
+     * so the package manager forgets that its home activity was switched off; at the next boot
+     * in Android mode the wizard was the home again and the desktop never came up.
+     */
+    public static boolean isAlreadySetUp(Context context) {
+        final ContentResolver resolver = context.getContentResolver();
+        return isOwner()
+                && Settings.Secure.getInt(resolver, Settings.Secure.USER_SETUP_COMPLETE, 0) == 1
+                && Settings.Global.getInt(resolver, Settings.Global.DEVICE_PROVISIONED, 0) == 1;
+    }
+
     public static void disableHome(Context context) {
         ComponentName homeComponent = getHomeComponent(context);
         if (homeComponent != null) {
