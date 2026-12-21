@@ -269,6 +269,11 @@ if [ "$1" == "persist.bluetooth.system_audio_hal.enabled" ]; then
         exit 1
     fi
 
+    # GammaOS: this trigger fires on every boot (the property is a system default), as audio
+    # comes up. Restarting audioserver then also kills the audio HAL in the middle of whatever
+    # it is doing (the nano boot chime opening it), so audio is only restarted when one of the
+    # values below really changes; on a normal boot they are already what they should be.
+    audio_state="$(getprop persist.bluetooth.bluetooth_audio_hal.disabled)/$(getprop persist.bluetooth.a2dp_offload.disabled)/$(getprop ro.bluetooth.a2dp_offload.supported)"
     if [[ "$prop_value" == "true" ]]; then
         setprop persist.bluetooth.bluetooth_audio_hal.disabled false
         setprop persist.bluetooth.a2dp_offload.disabled true
@@ -278,6 +283,8 @@ if [ "$1" == "persist.bluetooth.system_audio_hal.enabled" ]; then
         resetprop_phh --delete persist.bluetooth.a2dp_offload.disabled
         resetprop_phh --delete ro.bluetooth.a2dp_offload.supported
     fi
-    restartAudio
+    if [[ "$(getprop persist.bluetooth.bluetooth_audio_hal.disabled)/$(getprop persist.bluetooth.a2dp_offload.disabled)/$(getprop ro.bluetooth.a2dp_offload.supported)" != "$audio_state" ]]; then
+        restartAudio
+    fi
     exit
 fi
