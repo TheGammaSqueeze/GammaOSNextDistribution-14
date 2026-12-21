@@ -1522,3 +1522,148 @@ void SkiaRenderEngine::dump(std::string& result) {
 } // namespace skia
 } // namespace renderengine
 } // namespace android
+
+namespace android {
+namespace renderengine {
+namespace skia {
+
+// GammaOS LCD overdrive, the KPA rule (see OverdriveSettings). Every image is sampled raw (no
+// colour conversion): the rule works on the panel's own code values. `previous` is the
+// uncorrected frame before. With `patOn` the four box test pattern stands in for `current`, so
+// it goes through exactly this correction. The same effect copies the uncorrected picture into
+// `previous` (gainOn 0, no headroom).
+static const char* kGammaOverdriveSkSL = R"(
+    uniform shader current;
+    uniform shader previous;
+    uniform float4 odA;        // kuphi, kuplo, blend, kdn
+    uniform float4 odB;        // threshold, capUp, capDown, head
+    uniform float gainOn;
+    uniform float patOn;
+    uniform float3 patBg;
+    uniform float4 patBox;     // left, side, gap, moving
+
+    float odUp(float p) {
+        float f = 1.0 - p;
+        float wf = clamp(mix(f, f * f, odA.z), 0.0, 1.0);
+        return mix(odA.y, odA.x, wf);
+    }
+    float odOne(float p, float c) {
+        float d = c - p;
+        if (abs(d) <= odB.x) return c;
+        float k = d > 0.0 ? odUp(p) : odA.w;
+        return clamp(c + clamp(k * d, -odB.z, odB.y), 0.0, 1.0);
+    }
+    float3 odPattern(float2 xy) {
+        float2 q = floor(xy);
+        if (patBox.w < 0.5 || q.x < patBox.x || q.x >= patBox.x + patBox.y) return patBg;
+        float pitch = patBox.y + patBox.z;
+        float i = floor((q.y - patBox.z) / pitch);
+        float top = patBox.z + i * pitch;
+        if (q.y < patBox.z || i > 3.0 || q.y >= top + patBox.y) return patBg;
+        if (q.x == patBox.x || q.x == patBox.x + patBox.y - 1.0 || q.y == top ||
+            q.y == top + patBox.y - 1.0) return float3(0.0);
+        if (i < 0.5) return float3(1.0, 0.0, 0.0);
+        if (i < 1.5) return float3(0.0, 1.0, 0.0);
+        if (i < 2.5) return float3(0.0, 0.0, 1.0);
+        return float3(1.0, 1.0, 0.0);
+    }
+    float4 source(float2 xy) {
+        return patOn > 0.5 ? float4(odPattern(xy), 1.0) : current.eval(xy);
+    }
+    half4 main(float2 xy) {
+        float4 c = source(xy);
+        float3 want = odB.w + c.rgb * (1.0 - 2.0 * odB.w);
+        if (gainOn < 0.5) return half4(half3(want), half(c.a));
+        float3 was = odB.w + previous.eval(xy).rgb * (1.0 - 2.0 * odB.w);
+        return half4(odOne(was.r, want.r), odOne(was.g, want.g), odOne(was.b, want.b), c.a);
+    }
+)";
+
+void SkiaRenderEngine::drawOverdriveInternal(
+        const std::shared_ptr<std::promise<FenceResult>>&& resultPromise,
+        const OverdriveSettings& settings, const std::shared_ptr<ExternalTexture>& current,
+        base::unique_fd&& currentFence, const std::shared_ptr<ExternalTexture>& previous,
+        const std::shared_ptr<ExternalTexture>& output, base::unique_fd&& outputFence) {
+    ATRACE_NAME("SkiaRenderEngine::drawOverdrive");
+    std::lock_guard<std::mutex> lock(mRenderingMutex);
+    if (!current || !previous || mInProtectedContext) {
+        resultPromise->set_value(base::unexpected(BAD_VALUE));
+        return;
+    }
+    auto grContext = getActiveGrContext();
+    if (!grContext || grContext->abandoned()) {
+        resultPromise->set_value(base::unexpected(INVALID_OPERATION));
+        return;
+    }
+    DeferTextureCleanup dtc(mTextureCleanupMgr);
+    if (!mOverdriveEffect) {
+        auto [effect, error] = SkRuntimeEffect::MakeForShader(SkString(kGammaOverdriveSkSL));
+        if (!effect) {
+            ALOGE("GammaOS overdrive: effect failed to compile: %s", error.c_str());
+            resultPromise->set_value(base::unexpected(INVALID_OPERATION));
+            return;
+        }
+        mOverdriveEffect = std::move(effect);
+    }
+
+    // The panel's code values, untouched: one colour space for every image and surface, and raw
+    // shaders, so Skia converts nothing.
+    constexpr ui::Dataspace kSpace = ui::Dataspace::V0_SRGB;
+    auto currentRef = getOrCreateBackendTexture(current->getBuffer(), false);
+    auto previousRef = getOrCreateBackendTexture(previous->getBuffer(), true);
+    waitFence(grContext, currentFence);
+    sk_sp<SkImage> currentImage = currentRef->makeImage(kSpace, kPremul_SkAlphaType, grContext);
+    sk_sp<SkSurface> previousSurface = previousRef->getOrCreateSurface(kSpace, grContext);
+    if (!currentImage || !previousSurface) {
+        resultPromise->set_value(base::unexpected(BAD_VALUE));
+        return;
+    }
+    const SkSamplingOptions nearest(SkFilterMode::kNearest);
+    sk_sp<SkShader> currentShader =
+            currentImage->makeRawShader(SkTileMode::kClamp, SkTileMode::kClamp, nearest);
+
+    auto pass = [&](const sk_sp<SkShader>& previousShader, bool gainOn, float head) {
+        SkRuntimeShaderBuilder builder(mOverdriveEffect);
+        builder.child("current") = currentShader;
+        builder.child("previous") = previousShader;
+        builder.uniform("odA") = SkV4{settings.kuphi, settings.kuplo, settings.blend, settings.kdn};
+        builder.uniform("odB") = SkV4{settings.threshold, settings.capUp, settings.capDown, head};
+        builder.uniform("gainOn") = gainOn ? 1.0f : 0.0f;
+        builder.uniform("patOn") = settings.pattern ? 1.0f : 0.0f;
+        builder.uniform("patBg") = SkV3{settings.patternColor[0], settings.patternColor[1],
+                                        settings.patternColor[2]};
+        builder.uniform("patBox") = SkV4{settings.patternLeft, settings.patternSide,
+                                         settings.patternGap, settings.patternMoving ? 1.0f : 0.0f};
+        SkPaint paint;
+        paint.setShader(builder.makeShader());
+        paint.setBlendMode(SkBlendMode::kSrc);
+        return paint;
+    };
+
+    if (output) {
+        auto outputRef = getOrCreateBackendTexture(output->getBuffer(), true);
+        waitFence(grContext, outputFence);
+        sk_sp<SkSurface> outputSurface = outputRef->getOrCreateSurface(kSpace, grContext);
+        sk_sp<SkImage> previousImage = previousRef->makeImage(kSpace, kPremul_SkAlphaType, grContext);
+        if (!outputSurface || !previousImage) {
+            resultPromise->set_value(base::unexpected(BAD_VALUE));
+            return;
+        }
+        outputSurface->getCanvas()->drawPaint(
+                pass(previousImage->makeRawShader(SkTileMode::kClamp, SkTileMode::kClamp, nearest),
+                     settings.correct, settings.head));
+        // Submit the correction before `previous` is overwritten below: the two surfaces wrap
+        // separate objects, so Skia cannot see that the copy must wait for this read.
+        skgpu::ganesh::Flush(outputSurface);
+    }
+
+    // Keep the uncorrected picture (the app's frame, or the pattern) for the next call.
+    previousSurface->getCanvas()->drawPaint(pass(currentShader, false, 0.0f));
+    skgpu::ganesh::Flush(previousSurface);
+
+    resultPromise->set_value(sp<Fence>::make(flushAndSubmit(grContext)));
+}
+
+} // namespace skia
+} // namespace renderengine
+} // namespace android

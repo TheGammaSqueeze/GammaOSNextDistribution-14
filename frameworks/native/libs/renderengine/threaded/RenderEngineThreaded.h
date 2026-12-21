@@ -55,6 +55,12 @@ public:
                                         const std::vector<LayerSettings>& layers,
                                         const std::shared_ptr<ExternalTexture>& buffer,
                                         base::unique_fd&& bufferFence) override;
+    ftl::Future<FenceResult> drawOverdrive(const OverdriveSettings& settings,
+                                           const std::shared_ptr<ExternalTexture>& current,
+                                           base::unique_fd&& currentFence,
+                                           const std::shared_ptr<ExternalTexture>& previous,
+                                           const std::shared_ptr<ExternalTexture>& output,
+                                           base::unique_fd&& outputFence) override;
 
     int getContextPriority() override;
     bool supportsBackgroundBlur() override;

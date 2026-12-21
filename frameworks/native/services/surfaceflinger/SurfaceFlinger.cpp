@@ -3985,7 +3985,40 @@ CompositeResultsPerDisplay SurfaceFlinger::composite(
                             [&](const auto& f) { return f.id == physId; });
     }
 
+    // GammaOS LCD overdrive: corrected copies of new frames of large layers on panels that have
+    // a vendor profile, swapped in for this composition only (see GammaOverdrive.h).
+    const bool gammaOverdrive = mGammaOverdrive.update();
+    if (CC_UNLIKELY(gammaOverdrive)) {
+        std::vector<GammaOverdrive::DisplayInfo> odDisplays;
+        for (const auto& [_, display] : FTL_FAKE_GUARD(mStateLock, mDisplays)) {
+            GammaOverdrive::DisplayInfo info;
+            info.layerStack = display->getLayerStack();
+            if (!display->isVirtual()) info.port = display->getPhysicalId().getPort();
+            info.width = display->getWidth();
+            info.height = display->getHeight();
+            odDisplays.push_back(info);
+        }
+        std::vector<LayerFE*> odLayers;
+        odLayers.reserve(layers.size());
+        for (const auto& [_, layerFE] : layers) odLayers.push_back(layerFE);
+        std::vector<std::pair<ui::LayerFilter, Region>> followUps;
+        mGammaOverdrive.prepare(getRenderEngine(), odDisplays, odLayers, &followUps);
+        for (const auto& [filter, region] : followUps) invalidateLayerStack(filter, region);
+    }
+
     mCompositionEngine->present(refreshArgs);
+
+    if (CC_UNLIKELY(gammaOverdrive)) {
+        const bool followUp = mGammaOverdrive.finish([&](ui::LayerStack layerStack) -> sp<Fence> {
+            for (const auto& [_, display] : FTL_FAKE_GUARD(mStateLock, mDisplays)) {
+                if (display->isVirtual() || display->getLayerStack() != layerStack) continue;
+                return getHwComposer().getPresentFence(display->getPhysicalId());
+            }
+            return nullptr;
+        });
+        // the refresh after a corrected one shows the picture uncorrected
+        if (followUp) scheduleComposite(FrameHint::kNone);
+    }
     moveSnapshotsFromCompositionArgs(refreshArgs, layers);
 
     for (auto [layer, layerFE] : layers) {

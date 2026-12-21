@@ -76,6 +76,25 @@ ftl::Future<FenceResult> RenderEngine::drawLayers(const DisplaySettings& display
     return resultFuture;
 }
 
+ftl::Future<FenceResult> RenderEngine::drawOverdrive(
+        const OverdriveSettings& settings, const std::shared_ptr<ExternalTexture>& current,
+        base::unique_fd&& currentFence, const std::shared_ptr<ExternalTexture>& previous,
+        const std::shared_ptr<ExternalTexture>& output, base::unique_fd&& outputFence) {
+    const auto resultPromise = std::make_shared<std::promise<FenceResult>>();
+    std::future<FenceResult> resultFuture = resultPromise->get_future();
+    drawOverdriveInternal(std::move(resultPromise), settings, current, std::move(currentFence),
+                          previous, output, std::move(outputFence));
+    return resultFuture;
+}
+
+void RenderEngine::drawOverdriveInternal(
+        const std::shared_ptr<std::promise<FenceResult>>&& resultPromise,
+        const OverdriveSettings&, const std::shared_ptr<ExternalTexture>&, base::unique_fd&&,
+        const std::shared_ptr<ExternalTexture>&, const std::shared_ptr<ExternalTexture>&,
+        base::unique_fd&&) {
+    resultPromise->set_value(base::unexpected(INVALID_OPERATION));
+}
+
 void RenderEngine::updateProtectedContext(const std::vector<LayerSettings>& layers,
                                           const std::shared_ptr<ExternalTexture>& buffer) {
     const bool needsProtectedContext =

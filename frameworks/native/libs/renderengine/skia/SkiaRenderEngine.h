@@ -137,6 +137,13 @@ private:
                             const std::vector<LayerSettings>& layers,
                             const std::shared_ptr<ExternalTexture>& buffer,
                             base::unique_fd&& bufferFence) override final;
+    void drawOverdriveInternal(const std::shared_ptr<std::promise<FenceResult>>&& resultPromise,
+                               const OverdriveSettings& settings,
+                               const std::shared_ptr<ExternalTexture>& current,
+                               base::unique_fd&& currentFence,
+                               const std::shared_ptr<ExternalTexture>& previous,
+                               const std::shared_ptr<ExternalTexture>& output,
+                               base::unique_fd&& outputFence) override final;
 
     void dump(std::string& result) override final;
 
@@ -190,6 +197,9 @@ private:
     // Same as above, but for protected content (eg. DRM)
     sk_sp<GrDirectContext> mProtectedGrContext;
     bool mInProtectedContext = false;
+
+    // GammaOS LCD overdrive: the correction effect (made at its first use).
+    sk_sp<SkRuntimeEffect> mOverdriveEffect;
 };
 
 } // namespace skia

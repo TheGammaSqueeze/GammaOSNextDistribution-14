@@ -58,6 +58,27 @@ struct ANativeWindowBuffer;
 
 namespace android {
 
+namespace renderengine {
+// GammaOS LCD overdrive (the KPA rule) for RenderEngine::drawOverdrive. Per channel, c the new
+// level and p the uncorrected previous one (0..1), d = c - p: |d| <= thr passes; otherwise
+// k = d > 0 ? up(p) : kdn and out = clamp(c + clamp(k * d, -capdn, capup)), with up(p) running
+// from kuphi at a black origin to kuplo at a white one: f = 1 - p, wf = mix(f, f*f, blend),
+// up = mix(kuplo, kuphi, wf). head maps the picture into [head, 1 - head] first. Gains are
+// fractions, levels 0..1 (the caller converts the KPA's units).
+struct OverdriveSettings {
+    float kuphi = 0.0f, kuplo = 0.0f, blend = 0.0f, kdn = 0.0f;
+    float threshold = 0.0f, capUp = 0.0f, capDown = 0.0f, head = 0.0f;
+    bool correct = false;     // false: no correction (the output is the source as it is)
+    // The four box motion test pattern in place of `current` (sys.gammaos.overdrive.pattern):
+    // a field of patternColor, and with patternMoving the four boxes at patternLeft, side
+    // patternSide, gap patternGap (pixels of the buffer, y down).
+    bool pattern = false;
+    bool patternMoving = false;
+    float patternColor[3] = {0.5f, 0.5f, 0.5f};
+    float patternLeft = 0.0f, patternSide = 0.0f, patternGap = 0.0f;
+};
+}  // namespace renderengine
+
 class Rect;
 class Region;
 
@@ -159,6 +180,19 @@ public:
                                                 const std::shared_ptr<ExternalTexture>& buffer,
                                                 base::unique_fd&& bufferFence);
 
+    // GammaOS LCD overdrive. Draws `current` (or the test pattern) into `output` corrected
+    // against `previous` (the uncorrected frame before it, same size), then copies the
+    // uncorrected picture into `previous` for the next call. With a null `output` only the copy
+    // runs (the first frame of a layer). The returned
+    // fence signals when both are done; `currentFence` and `outputFence` are waited on the GPU.
+    // Implementations without support return INVALID_OPERATION.
+    virtual ftl::Future<FenceResult> drawOverdrive(const OverdriveSettings& settings,
+                                                   const std::shared_ptr<ExternalTexture>& current,
+                                                   base::unique_fd&& currentFence,
+                                                   const std::shared_ptr<ExternalTexture>& previous,
+                                                   const std::shared_ptr<ExternalTexture>& output,
+                                                   base::unique_fd&& outputFence);
+
     // Clean-up method that should be called on the main thread after the
     // drawFence returned by drawLayers fires. This method will free up
     // resources used by the most recently drawn frame. If the frame is still
@@ -245,6 +279,13 @@ protected:
             const std::shared_ptr<std::promise<FenceResult>>&& resultPromise,
             const DisplaySettings& display, const std::vector<LayerSettings>& layers,
             const std::shared_ptr<ExternalTexture>& buffer, base::unique_fd&& bufferFence) = 0;
+
+    // Leaf implementation of drawOverdrive; the default reports INVALID_OPERATION.
+    virtual void drawOverdriveInternal(
+            const std::shared_ptr<std::promise<FenceResult>>&& resultPromise,
+            const OverdriveSettings& settings, const std::shared_ptr<ExternalTexture>& current,
+            base::unique_fd&& currentFence, const std::shared_ptr<ExternalTexture>& previous,
+            const std::shared_ptr<ExternalTexture>& output, base::unique_fd&& outputFence);
 };
 
 struct RenderEngineCreationArgs {

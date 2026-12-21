@@ -272,6 +272,30 @@ ftl::Future<FenceResult> RenderEngineThreaded::drawLayers(
     return resultFuture;
 }
 
+ftl::Future<FenceResult> RenderEngineThreaded::drawOverdrive(
+        const OverdriveSettings& settings, const std::shared_ptr<ExternalTexture>& current,
+        base::unique_fd&& currentFence, const std::shared_ptr<ExternalTexture>& previous,
+        const std::shared_ptr<ExternalTexture>& output, base::unique_fd&& outputFence) {
+    ATRACE_CALL();
+    const auto resultPromise = std::make_shared<std::promise<FenceResult>>();
+    std::future<FenceResult> resultFuture = resultPromise->get_future();
+    const int curFd = currentFence.release();
+    const int outFd = outputFence.release();
+    {
+        std::lock_guard lock(mThreadMutex);
+        mNeedsPostRenderCleanup = true;
+        mFunctionCalls.push([resultPromise, settings, current, curFd, previous, output,
+                             outFd](renderengine::RenderEngine& instance) {
+            ATRACE_NAME("REThreaded::drawOverdrive");
+            instance.drawOverdriveInternal(std::move(resultPromise), settings, current,
+                                           base::unique_fd(curFd), previous, output,
+                                           base::unique_fd(outFd));
+        });
+    }
+    mCondition.notify_one();
+    return resultFuture;
+}
+
 int RenderEngineThreaded::getContextPriority() {
     std::promise<int> resultPromise;
     std::future<int> resultFuture = resultPromise.get_future();

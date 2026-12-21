@@ -114,6 +114,7 @@
 #include <aidl/android/hardware/graphics/composer3/RefreshRateChangedDebugData.h>
 #include "Client.h"
 #include "GammaRgbSampler.h"
+#include "GammaOverdrive.h"
 #include <utils/Timers.h>
 
 using namespace android::surfaceflinger;
@@ -228,6 +229,7 @@ public:
     int mGammaSubBfiLastParity = -1;
     // Soft latch to force full-damage once when we nudge on a flip.
     bool mGammaForceFullDamageOnce = false;
+    GammaOverdrive mGammaOverdrive;   // LCD overdrive on large layers (vendor profile)
 
     // GammaOS: tracks the last observed refresh lock state so we can detect
     // lock disable transitions and restore "normal" scheduling quickly.

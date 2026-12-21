@@ -225,6 +225,7 @@ filegroup {
         "TransactionCallbackInvoker.cpp",
         "TunnelModeEnabledReporter.cpp",
         "GammaRgbSampler.cpp",
+        "GammaOverdrive.cpp",
     ],
 }
 
