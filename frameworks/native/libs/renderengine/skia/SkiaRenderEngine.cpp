@@ -1536,11 +1536,18 @@ static const char* kGammaOverdriveSkSL = R"(
     uniform shader current;
     uniform shader previous;
     uniform float4 odA;        // kuphi, kuplo, blend, kdn
-    uniform float4 odB;        // threshold, capUp, capDown, head
+    uniform float4 odB;        // threshold, capUp, capDown, headLow
+    uniform float odSpan;
+    uniform float2 odDst;      // share of the rising, the falling gain lost at a white target
     uniform float gainOn;
     uniform float patOn;
     uniform float3 patBg;
     uniform float4 patBox;     // left, side, gap, moving
+    uniform float3 patCol0;
+    uniform float3 patCol1;
+    uniform float3 patCol2;
+    uniform float3 patCol3;
+    uniform float patLine;
 
     float odUp(float p) {
         float f = 1.0 - p;
@@ -1550,7 +1557,8 @@ static const char* kGammaOverdriveSkSL = R"(
     float odOne(float p, float c) {
         float d = c - p;
         if (abs(d) <= odB.x) return c;
-        float k = d > 0.0 ? odUp(p) : odA.w;
+        float k = d > 0.0 ? odUp(p) * max(1.0 - odDst.x * c, 0.0)
+                          : odA.w * max(1.0 - odDst.y * c, 0.0);
         return clamp(c + clamp(k * d, -odB.z, odB.y), 0.0, 1.0);
     }
     float3 odPattern(float2 xy) {
@@ -1560,21 +1568,21 @@ static const char* kGammaOverdriveSkSL = R"(
         float i = floor((q.y - patBox.z) / pitch);
         float top = patBox.z + i * pitch;
         if (q.y < patBox.z || i > 3.0 || q.y >= top + patBox.y) return patBg;
-        if (q.x == patBox.x || q.x == patBox.x + patBox.y - 1.0 || q.y == top ||
-            q.y == top + patBox.y - 1.0) return float3(0.0);
-        if (i < 0.5) return float3(1.0, 0.0, 0.0);
-        if (i < 1.5) return float3(0.0, 1.0, 0.0);
-        if (i < 2.5) return float3(0.0, 0.0, 1.0);
-        return float3(1.0, 1.0, 0.0);
+        if (patLine > 0.5 && (q.x == patBox.x || q.x == patBox.x + patBox.y - 1.0 || q.y == top ||
+            q.y == top + patBox.y - 1.0)) return float3(0.0);
+        if (i < 0.5) return patCol0;
+        if (i < 1.5) return patCol1;
+        if (i < 2.5) return patCol2;
+        return patCol3;
     }
     float4 source(float2 xy) {
         return patOn > 0.5 ? float4(odPattern(patOn > 1.5 ? xy.yx : xy), 1.0) : current.eval(xy);
     }
     half4 main(float2 xy) {
         float4 c = source(xy);
-        float3 want = odB.w + c.rgb * (1.0 - 2.0 * odB.w);
+        float3 want = odB.w + c.rgb * odSpan;
         if (gainOn < 0.5) return half4(half3(want), half(c.a));
-        float3 was = odB.w + previous.eval(xy).rgb * (1.0 - 2.0 * odB.w);
+        float3 was = odB.w + previous.eval(xy).rgb * odSpan;
         return half4(odOne(was.r, want.r), odOne(was.g, want.g), odOne(was.b, want.b), c.a);
     }
 )";
@@ -1638,12 +1646,20 @@ void SkiaRenderEngine::drawOverdriveInternal(
     sk_sp<SkShader> currentShader =
             currentImage->makeRawShader(SkTileMode::kClamp, SkTileMode::kClamp, nearest);
 
-    auto pass = [&](const sk_sp<SkShader>& previousShader, bool gainOn, float head) {
+    auto pass = [&](const sk_sp<SkShader>& previousShader, bool gainOn, float headLow, float span) {
         SkRuntimeShaderBuilder builder(mOverdriveEffect);
         builder.child("current") = currentShader;
         builder.child("previous") = previousShader;
         builder.uniform("odA") = SkV4{settings.kuphi, settings.kuplo, settings.blend, settings.kdn};
-        builder.uniform("odB") = SkV4{settings.threshold, settings.capUp, settings.capDown, head};
+        builder.uniform("odB") = SkV4{settings.threshold, settings.capUp, settings.capDown, headLow};
+        builder.uniform("odSpan") = span;
+        builder.uniform("odDst") = SkV2{settings.targetUp, settings.targetDown};
+        const auto& pb = settings.patternBox;
+        builder.uniform("patCol0") = SkV3{pb[0][0], pb[0][1], pb[0][2]};
+        builder.uniform("patCol1") = SkV3{pb[1][0], pb[1][1], pb[1][2]};
+        builder.uniform("patCol2") = SkV3{pb[2][0], pb[2][1], pb[2][2]};
+        builder.uniform("patCol3") = SkV3{pb[3][0], pb[3][1], pb[3][2]};
+        builder.uniform("patLine") = settings.patternOutline ? 1.0f : 0.0f;
         builder.uniform("gainOn") = gainOn ? 1.0f : 0.0f;
         builder.uniform("patOn") = settings.pattern ? (settings.patternSwap ? 2.0f : 1.0f) : 0.0f;
         builder.uniform("patBg") = SkV3{settings.patternColor[0], settings.patternColor[1],
@@ -1675,14 +1691,14 @@ void SkiaRenderEngine::drawOverdriveInternal(
         }
         outputSurface->getCanvas()->drawPaint(
                 pass(previousImage->makeRawShader(SkTileMode::kClamp, SkTileMode::kClamp, nearest),
-                     settings.correct, settings.head));
+                     settings.correct, settings.headLow, settings.span));
         // Submit the correction before `previous` is overwritten below: the two surfaces wrap
         // separate objects, so Skia cannot see that the copy must wait for this read.
         skgpu::ganesh::Flush(outputSurface);
     }
 
     // Keep the uncorrected picture (the app's frame, or the pattern) for the next call.
-    previousSurface->getCanvas()->drawPaint(pass(currentShader, false, 0.0f));
+    previousSurface->getCanvas()->drawPaint(pass(currentShader, false, 0.0f, 1.0f));
     skgpu::ganesh::Flush(previousSurface);
 
     resultPromise->set_value(sp<Fence>::make(flushAndSubmit(grContext)));

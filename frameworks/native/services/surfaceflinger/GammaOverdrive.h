@@ -40,7 +40,8 @@
 //  - The previous frame is a copy of the app's uncorrected buffer, kept per layer and dropped
 //    with the layer or when it stops qualifying.
 //
-// Live, not persisted: sys.gammaos.overdrive.od = KUPHI,KUPLO,GAM,KDN,THR,CAPUP,CAPDN[,HEAD]
+// Live, not persisted: sys.gammaos.overdrive.od =
+// KUPHI,KUPLO,GAM,KDN,THR,CAPUP,CAPDN[,HEADHI[,HEADLO[,UPDST,DNDST]]]
 // overrides every panel's knobs until cleared; sys.gammaos.overdrive.pattern (gray:128,m,
 // gray:128, rgb,RRGGBB[,m], 0) puts the four box motion test in place of the qualifying layer's
 // content, ahead of the correction, so the pattern is corrected exactly as the app's frames are
@@ -97,7 +98,9 @@ public:
 private:
     // The KPA knobs in its units (gains in sixteenths, levels in 5-bit steps).
     struct Knobs {
-        float kuphi = 8, kuplo = 2, gam = 22, kdn = 6, thr = 2, capUp = 3, capDown = 2, head = 0;
+        float kuphi = 8, kuplo = 2, gam = 22, kdn = 6, thr = 2, capUp = 3, capDown = 2;
+        float headHigh = 0, headLow = 0;   // room kept free above white and below black
+        float upDst = 0, downDst = 0;      // sixteenths of the gain lost at a white target
     };
     struct Profile {
         std::vector<std::string> matches;
@@ -108,6 +111,8 @@ private:
     struct Pattern {
         bool on = false, moving = false;
         float colour[3] = {0.5f, 0.5f, 0.5f};
+        float box[4][3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {1, 1, 0}};
+        bool outline = true;
     };
 
     static constexpr int kPoolSize = 4;

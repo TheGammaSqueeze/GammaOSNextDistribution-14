@@ -63,11 +63,16 @@ namespace renderengine {
 // level and p the uncorrected previous one (0..1), d = c - p: |d| <= thr passes; otherwise
 // k = d > 0 ? up(p) : kdn and out = clamp(c + clamp(k * d, -capdn, capup)), with up(p) running
 // from kuphi at a black origin to kuplo at a white one: f = 1 - p, wf = mix(f, f*f, blend),
-// up = mix(kuplo, kuphi, wf). head maps the picture into [head, 1 - head] first. Gains are
-// fractions, levels 0..1 (the caller converts the KPA's units).
+// up = mix(kuplo, kuphi, wf). The headroom maps the picture into [headLow, headLow + span] first
+// (room to overshoot below black and above white). targetUp and targetDown take that share of
+// the rising and the falling gain away at a white target: k *= 1 - share * c (a step to a dim
+// level needs far more push than one to a bright level, whatever its origin). Gains are fractions, levels 0..1 (the caller
+// converts the KPA's units).
 struct OverdriveSettings {
     float kuphi = 0.0f, kuplo = 0.0f, blend = 0.0f, kdn = 0.0f;
-    float threshold = 0.0f, capUp = 0.0f, capDown = 0.0f, head = 0.0f;
+    float threshold = 0.0f, capUp = 0.0f, capDown = 0.0f;
+    float headLow = 0.0f, span = 1.0f;
+    float targetUp = 0.0f, targetDown = 0.0f;
     bool correct = false;     // false: no correction (the output is the source as it is)
     // The four box motion test pattern in place of `current` (sys.gammaos.overdrive.pattern):
     // a field of patternColor, and with patternMoving the four boxes at patternLeft, side
@@ -79,6 +84,9 @@ struct OverdriveSettings {
     bool patternSwap = false;
     float patternColor[3] = {0.5f, 0.5f, 0.5f};
     float patternLeft = 0.0f, patternSide = 0.0f, patternGap = 0.0f;
+    // The four boxes' colours, top to bottom, and whether they carry the black outline.
+    float patternBox[4][3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {1, 1, 0}};
+    bool patternOutline = true;
 };
 }  // namespace renderengine
 

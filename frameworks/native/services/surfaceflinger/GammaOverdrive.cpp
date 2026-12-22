@@ -134,7 +134,11 @@ void GammaOverdrive::loadConfig() {
         else if (key == "thr") k.thr = v;
         else if (key == "capup") k.capUp = v;
         else if (key == "capdn") k.capDown = v;
-        else if (key == "head") k.head = v;
+        else if (key == "head") k.headHigh = k.headLow = v;
+        else if (key == "headhi") k.headHigh = v;
+        else if (key == "headlo") k.headLow = v;
+        else if (key == "updst") k.upDst = v;
+        else if (key == "dndst") k.downDst = v;
         else if (key == "min_area") cur.minArea = v;
     }
     if (open) mProfiles.push_back(cur);
@@ -171,10 +175,27 @@ int parsePanels(const std::string& v) {
     return -1;
 }
 
-// "gray:LEVEL[,m]", "rgb,RRGGBB[,m]" (also after "gray:"), "0" or empty: off.
-bool parsePattern(std::string v, bool* moving, float* colour) {
+// "gray:LEVEL[,m]", "rgb,RRGGBB[,m]" (also after "gray:"), "0" or empty: off. A trailing
+// ";boxes=RRGGBB,RRGGBB,RRGGBB,RRGGBB" gives the four boxes those colours, top to bottom, and
+// drops their outline (gray boxes on a gray field: the gray to gray steps).
+bool parsePattern(std::string v, bool* moving, float* colour, float (*box)[3], bool* outline) {
     v = base::Trim(v);
     if (v.empty() || v == "0" || v == "off") return false;
+    const size_t bx = v.find(";boxes=");
+    if (bx != std::string::npos) {
+        const char* q = v.c_str() + bx + 7;
+        for (int i = 0; i < 4; i++) {
+            char* end = nullptr;
+            const unsigned long c = strtoul(q, &end, 16);
+            if (end == q) return false;
+            box[i][0] = ((c >> 16) & 0xff) / 255.0f;
+            box[i][1] = ((c >> 8) & 0xff) / 255.0f;
+            box[i][2] = (c & 0xff) / 255.0f;
+            q = *end == ',' ? end + 1 : end;
+        }
+        *outline = false;
+        v.resize(bx);
+    }
     *moving = base::EndsWith(v, ",m");
     if (*moving) v.resize(v.size() - 2);
     if (base::StartsWith(v, "gray:")) v = v.substr(5);
@@ -215,22 +236,27 @@ void GammaOverdrive::pollSettings() {
     }
     mPanels = panels;
 
-    // Live knobs: KUPHI,KUPLO,GAM,KDN,THR,CAPUP,CAPDN[,HEAD]
+    // Live knobs: KUPHI,KUPLO,GAM,KDN,THR,CAPUP,CAPDN[,HEADHI[,HEADLO[,UPDST,DNDST]]] (one
+    // headroom number alone is both ends)
     const std::string od = base::GetProperty("sys.gammaos.overdrive.od", "");
     Knobs k;
-    float n[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+    float n[11] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
     const int got = od.empty() ? 0
-            : sscanf(od.c_str(), "%f,%f,%f,%f,%f,%f,%f,%f", &n[0], &n[1], &n[2], &n[3], &n[4],
-                     &n[5], &n[6], &n[7]);
+            : sscanf(od.c_str(), "%f,%f,%f,%f,%f,%f,%f,%f,%f,%f,%f", &n[0], &n[1], &n[2], &n[3],
+                     &n[4], &n[5], &n[6], &n[7], &n[8], &n[9], &n[10]);
     const bool override = got >= 7;
     if (override) {
         k.kuphi = n[0]; k.kuplo = n[1]; k.gam = n[2]; k.kdn = n[3];
-        k.thr = n[4]; k.capUp = n[5]; k.capDown = n[6]; k.head = got >= 8 ? n[7] : 0;
+        k.thr = n[4]; k.capUp = n[5]; k.capDown = n[6];
+        k.headHigh = got >= 8 ? n[7] : 0;
+        k.headLow = got >= 9 ? n[8] : k.headHigh;
+        k.upDst = got >= 10 ? n[9] : 0;
+        k.downDst = got >= 11 ? n[10] : 0;
     }
     if (override != mOverride || (override && memcmp(&k, &mOverrideKnobs, sizeof(k)) != 0)) {
         if (override) {
-            ALOGI("live knobs %g,%g,%g,%g,%g,%g,%g,%g", k.kuphi, k.kuplo, k.gam, k.kdn, k.thr,
-                  k.capUp, k.capDown, k.head);
+            ALOGI("live knobs %g,%g,%g,%g,%g,%g,%g,%g,%g,%g,%g", k.kuphi, k.kuplo, k.gam, k.kdn,
+                  k.thr, k.capUp, k.capDown, k.headHigh, k.headLow, k.upDst, k.downDst);
         } else {
             ALOGI("live knobs cleared, the vendor profiles again");
         }
@@ -241,9 +267,10 @@ void GammaOverdrive::pollSettings() {
     Pattern pat;
     pat.on = !mProfiles.empty() &&
             parsePattern(base::GetProperty("sys.gammaos.overdrive.pattern", ""), &pat.moving,
-                         pat.colour);
+                         pat.colour, pat.box, &pat.outline);
     const bool patChanged = pat.on != mPattern.on || pat.moving != mPattern.moving ||
-            memcmp(pat.colour, mPattern.colour, sizeof(pat.colour)) != 0;
+            memcmp(pat.colour, mPattern.colour, sizeof(pat.colour)) != 0 ||
+            memcmp(pat.box, mPattern.box, sizeof(pat.box)) != 0;
     if (patChanged) {
         if (pat.on) {
             ALOGI("test pattern on (field %.0f,%.0f,%.0f%s)", pat.colour[0] * 255,
@@ -281,7 +308,20 @@ renderengine::OverdriveSettings GammaOverdrive::settingsFor(const Profile& profi
     s.threshold = k.thr * 8.0f / 255.0f;
     s.capUp = k.capUp * 8.0f / 255.0f;
     s.capDown = k.capDown * 8.0f / 255.0f;
-    s.head = mEnabled ? k.head * 8.0f / 255.0f : 0.0f;
+    s.targetUp = k.upDst / 16.0f;
+    s.targetDown = k.downDst / 16.0f;
+    if (mEnabled) {
+        // Both ends together never take more than half the range, whatever the numbers say.
+        float hi = std::max(0.0f, k.headHigh * 8.0f / 255.0f);
+        float lo = std::max(0.0f, k.headLow * 8.0f / 255.0f);
+        const float both = hi + lo;
+        if (both > 0.5f) {
+            hi *= 0.5f / both;
+            lo *= 0.5f / both;
+        }
+        s.headLow = lo;
+        s.span = 1.0f - lo - hi;
+    }
     if (mPattern.on) {
         // four boxes stacked in the screen's height, sweeping across it once every 1.5 s: in a
         // buffer turned on its way to the screen, the layout runs along the transposed axes
@@ -290,6 +330,8 @@ renderengine::OverdriveSettings GammaOverdrive::settingsFor(const Profile& profi
         if (turned) std::swap(width, height);
         s.patternMoving = mPattern.moving;
         std::copy(std::begin(mPattern.colour), std::end(mPattern.colour), s.patternColor);
+        memcpy(s.patternBox, mPattern.box, sizeof(s.patternBox));
+        s.patternOutline = mPattern.outline;
         int side = std::min<int>((int)height / 6, (int)width / 4);
         side = std::max(side, 3);
         const int gap = std::max(0, ((int)height - 4 * side) / 5);
