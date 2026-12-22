@@ -107,6 +107,7 @@ private:
         Knobs knobs;
         float minArea = 0.25f;
         int role = 1;                // 1 top, 2 bottom
+        float strobe = 100;          // percent on the gains while this panel's backlight strobes
     };
     struct Pattern {
         bool on = false, moving = false;
@@ -158,6 +159,7 @@ private:
     bool mEnabled = false;          // the overdrive itself
     bool mActive = false;           // the overdrive or the test pattern
     float mStrength = 1.0f;
+    int mStrobePanels = 0;          // the roles whose backlight strobes now (the vendor's BFI)
     int mConfPanels = -1;           // the vendor file's "panels =" line
     int mPanels = 1;                // the roles corrected now
     bool mOverride = false;         // sys.gammaos.overdrive.od

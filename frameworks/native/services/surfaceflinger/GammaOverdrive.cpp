@@ -140,6 +140,7 @@ void GammaOverdrive::loadConfig() {
         else if (key == "updst") k.upDst = v;
         else if (key == "dndst") k.downDst = v;
         else if (key == "min_area") cur.minArea = v;
+        else if (key == "strobe") cur.strobe = v;
     }
     if (open) mProfiles.push_back(cur);
     fclose(f);
@@ -226,6 +227,18 @@ void GammaOverdrive::pollSettings() {
     const int pct = std::clamp(base::GetIntProperty("persist.gammaos.overdrive.strength", 100), 0,
                                200);
     mStrength = pct / 100.0f;
+    // The panels whose backlight strobes (the vendor's BFI): a profile's "strobe =" scales its
+    // gains there. Under a strobe the eye sees the panel only while it is lit, so arriving early
+    // counts for more than what follows the flash.
+    int strobing = 0;
+    const std::string bfi = base::GetProperty("persist.gammaos.bfi.enable", "");
+    const bool vendorBfi = base::GetProperty("ro.gammaos.bfi.backend", "") == "vendor";
+    if (vendorBfi && (bfi == "true" || bfi == "1")) {
+        strobing = parsePanels(base::GetProperty("persist.gammaos.bfi.panels", ""));
+        if (strobing < 0) strobing = 3;
+    }
+    if (strobing != mStrobePanels) ALOGI("backlight strobe on panels mask %d", strobing);
+    mStrobePanels = strobing;
 
     int panels = parsePanels(base::GetProperty("persist.gammaos.overdrive.panels", ""));
     if (panels < 0) panels = parsePanels(base::GetProperty("ro.gammaos.overdrive.panels", ""));
@@ -301,9 +314,13 @@ renderengine::OverdriveSettings GammaOverdrive::settingsFor(const Profile& profi
     // 5-bit levels to 0..1 (x8 in 8-bit code values).
     const Knobs& k = mOverride ? mOverrideKnobs : profile.knobs;
     renderengine::OverdriveSettings s;
-    s.kuphi = k.kuphi / 16.0f * mStrength;
-    s.kuplo = k.kuplo / 16.0f * mStrength;
-    s.kdn = k.kdn / 16.0f * mStrength;
+    float strength = mStrength;
+    if (!mOverride && (mStrobePanels & profile.role) != 0 && profile.strobe > 0.0f) {
+        strength *= profile.strobe / 100.0f;
+    }
+    s.kuphi = k.kuphi / 16.0f * strength;
+    s.kuplo = k.kuplo / 16.0f * strength;
+    s.kdn = k.kdn / 16.0f * strength;
     s.blend = (k.gam - 16.0f) / 16.0f;
     s.threshold = k.thr * 8.0f / 255.0f;
     s.capUp = k.capUp * 8.0f / 255.0f;
