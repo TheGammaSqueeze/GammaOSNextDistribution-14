@@ -49,21 +49,35 @@ import com.android.systemui.qs.tileimpl.QSTileImpl.ResourceIcon;
 
 import javax.inject.Inject;
 
-/** Quick settings tile: Global BFI **/
+/**
+ * Quick settings tile: BFI.
+ *
+ * The switch is persist.gammaos.bfi.enable, written true / false as GammaOS Toolbox writes it
+ * (1 is read as on too). Where the vendor strobes the backlight (ro.gammaos.bfi.backend=vendor)
+ * the tile also steps the strength, persist.gammaos.bfi.level, the dark share of each frame:
+ * a tap goes Off, 25%, 50%, 75% and back to Off, and the level shows under the label. Elsewhere
+ * a tap turns SurfaceFlinger's black frame insertion on and off.
+ *
+ * The tile never writes a setting on its own: it reads the properties when it is shown, so a
+ * change made in the Toolbox or by a program is what it shows.
+ **/
 public class GlobalBFITile extends QSTileImpl<BooleanState> {
 
     public static final String TILE_SPEC = "globalbfi";
 
-    private static final String PROP_CONTROL = "persist.gammaos.bfi.enable";
-
-    private static final int STATE_DISABLED = 0;
-    private static final int STATE_ENABLED  = 1;
-
-    private int currentState;
+    private static final String PROP_ENABLE = "persist.gammaos.bfi.enable";
+    private static final String PROP_LEVEL = "persist.gammaos.bfi.level";
+    private static final String PROP_BACKEND = "ro.gammaos.bfi.backend";
+    private static final int[] LEVELS = {25, 50, 75};
+    private static final int DEFAULT_LEVEL = 50;
 
     private final Icon mIconOn  = ResourceIcon.get(R.drawable.ic_qs_circle);
     private final Icon mIconOff = ResourceIcon.get(R.drawable.ic_add_circle);
     private final Receiver mReceiver = new Receiver();
+    private final boolean mVendorStrobe;
+
+    private boolean mOn;
+    private int mLevel = DEFAULT_LEVEL;
 
     @Inject
     public GlobalBFITile(
@@ -79,13 +93,21 @@ public class GlobalBFITile extends QSTileImpl<BooleanState> {
     ) {
         super(host, qsEventLogger, backgroundLooper, mainHandler, falsingManager, metricsLogger,
               statusBarStateController, activityStarter, qsLogger);
-
-        // 1) Read persisted prop (default to OFF)
-        currentState = SystemProperties.getInt(PROP_CONTROL, STATE_DISABLED);
-        // 2) Re-apply it in case it's changed externally
-        applyState(currentState);
-        // 3) Listen for screen-off and boot to re-sync
+        mVendorStrobe = "vendor".equals(SystemProperties.get(PROP_BACKEND, ""));
+        readProps();
         mReceiver.init();
+    }
+
+    /** Reads the switch and the level; true when either differs from what the tile shows. */
+    private boolean readProps() {
+        final String v = SystemProperties.get(PROP_ENABLE, "");
+        final boolean on = "true".equals(v) || "1".equals(v);
+        int level = SystemProperties.getInt(PROP_LEVEL, DEFAULT_LEVEL);
+        if (level != 25 && level != 75) level = DEFAULT_LEVEL;
+        final boolean changed = on != mOn || level != mLevel;
+        mOn = on;
+        mLevel = level;
+        return changed;
     }
 
     @Override
@@ -102,30 +124,45 @@ public class GlobalBFITile extends QSTileImpl<BooleanState> {
     @Override
     protected void handleSetListening(boolean listening) {
         super.handleSetListening(listening);
-        if (listening) {
-            int newState = SystemProperties.getInt(PROP_CONTROL, STATE_DISABLED);
-            if (newState != currentState) {
-                currentState = newState;
-                refreshState();
-            }
-        }
+        if (listening && readProps()) refreshState();
     }
 
     @Override
     protected void handleClick(@Nullable View view) {
-        // Toggle OFF ⇄ ON
-        currentState = (currentState == STATE_ENABLED) ? STATE_DISABLED : STATE_ENABLED;
-        applyState(currentState);
+        readProps();
+        if (!mVendorStrobe) {
+            setOn(!mOn);
+        } else if (!mOn) {
+            setLevel(LEVELS[0]);
+            setOn(true);
+        } else if (mLevel >= LEVELS[LEVELS.length - 1]) {
+            setOn(false);
+        } else {
+            int next = LEVELS[0];
+            for (int l : LEVELS) {
+                if (l > mLevel) {
+                    next = l;
+                    break;
+                }
+            }
+            setLevel(next);
+        }
         refreshState();
     }
 
     @Override
     protected void handleUpdateState(BooleanState state, Object arg) {
         state.label = mContext.getString(R.string.quick_settings_global_bfi_label);
-        state.icon = (currentState == STATE_ENABLED) ? mIconOn : mIconOff;
-        state.secondaryLabel = (currentState == STATE_ENABLED) ? mContext.getString(R.string.quick_settings_tile_on) : mContext.getString(R.string.quick_settings_tile_off);
-        state.state = (currentState == STATE_ENABLED)
-                ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE;
+        state.icon = mOn ? mIconOn : mIconOff;
+        if (!mOn) {
+            state.secondaryLabel = mContext.getString(R.string.quick_settings_tile_off);
+        } else if (mVendorStrobe) {
+            state.secondaryLabel = mLevel + "%";
+        } else {
+            state.secondaryLabel = mContext.getString(R.string.quick_settings_tile_on);
+        }
+        state.value = mOn;
+        state.state = mOn ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE;
     }
 
     @Override
@@ -148,18 +185,25 @@ public class GlobalBFITile extends QSTileImpl<BooleanState> {
         return VIEW_UNKNOWN;
     }
 
-    /**
-     * Persist the current state into the system property.
-     */
-    private void applyState(int state) {
-        SystemProperties.set(PROP_CONTROL, Integer.toString(state));
+    private void setOn(boolean on) {
+        mOn = on;
+        SystemProperties.set(PROP_ENABLE, on ? "true" : "false");
         if (Log.isLoggable("GlobalBFITile", Log.DEBUG)) {
-            Log.d("GlobalBFITile", PROP_CONTROL + "=" + state);
+            Log.d("GlobalBFITile", PROP_ENABLE + "=" + on);
+        }
+    }
+
+    private void setLevel(int level) {
+        mLevel = level;
+        SystemProperties.set(PROP_LEVEL, Integer.toString(level));
+        if (Log.isLoggable("GlobalBFITile", Log.DEBUG)) {
+            Log.d("GlobalBFITile", PROP_LEVEL + "=" + level);
         }
     }
 
     /**
-     * Receiver to re-sync state on screen-off and boot.
+     * Shows the properties again after the screen went off and after boot: another program may
+     * have changed them meanwhile.
      */
     private final class Receiver extends BroadcastReceiver {
         void init() {
@@ -175,16 +219,7 @@ public class GlobalBFITile extends QSTileImpl<BooleanState> {
 
         @Override
         public void onReceive(Context context, Intent intent) {
-            String action = intent.getAction();
-            if (Intent.ACTION_SCREEN_OFF.equals(action)
-             || Intent.ACTION_BOOT_COMPLETED.equals(action)) {
-                int newState = SystemProperties.getInt(PROP_CONTROL, STATE_DISABLED);
-                if (newState != currentState) {
-                    currentState = newState;
-                    applyState(currentState);
-                    refreshState();
-                }
-            }
+            if (readProps()) refreshState();
         }
     }
 }
