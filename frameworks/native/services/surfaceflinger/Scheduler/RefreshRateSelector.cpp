@@ -22,6 +22,7 @@
 #pragma clang diagnostic ignored "-Wextra"
 
 #include <chrono>
+#include <common/GammaBfiBackend.h>
 #include <cmath>
 #include <deque>
 #include <map>
@@ -1390,7 +1391,7 @@ auto RefreshRateSelector::setPolicy(const PolicyVariant& policy) -> SetPolicyRes
             clampToMaxInGroup(mAppRequestFrameRates);
         }
 
-        if (::android::base::GetBoolProperty("persist.gammaos.bfi.enable", false) &&
+        if (::android::gammaosSfBfiEnabled() &&
             (::android::base::GetProperty("persist.gammaos.bfi.mode", "ctm") == "ctm")) {
             auto clampToGlobalMax = [&](std::vector<FrameRateMode>& vec) REQUIRES(mLock) {
                 if (vec.empty()) return;

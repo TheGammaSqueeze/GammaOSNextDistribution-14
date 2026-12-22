@@ -15,6 +15,7 @@
  */
 
 #include <SurfaceFlingerProperties.sysprop.h>
+#include <common/GammaBfiBackend.h>
 #include <mutex>
 
 #include <android-base/stringprintf.h>
@@ -1401,7 +1402,7 @@ void Output::beginFrame() {
     mMustRecompose = dirty && !(empty && wasEmpty);
 
     // GammaOS BFI(CTM): force recompose/present every vsync to keep CTM cadence stable.
-    if (android::base::GetBoolProperty("persist.gammaos.bfi.enable", false) &&
+    if (::android::gammaosSfBfiEnabled() &&
         android::base::GetProperty("persist.gammaos.bfi.mode", "ctm") == "ctm") {
         mMustRecompose = true;
     }
@@ -2014,13 +2015,13 @@ bool Output::canPredictCompositionStrategy(const CompositionRefreshArgs& refresh
     editState().lastOutputLayerHash = outputLayerHash;
 
     // GammaOS BFI(CTM): avoid prediction/offload paths; keep a simple validate+present cadence.
-    if (android::base::GetBoolProperty("persist.gammaos.bfi.enable", false) &&
+    if (::android::gammaosSfBfiEnabled() &&
         android::base::GetProperty("persist.gammaos.bfi.mode", "ctm") == "ctm") {
         ALOGV("canPredictCompositionStrategy: disabled under BFI CTM");
         return false;
     }
 
-    if (android::base::GetBoolProperty("persist.gammaos.bfi.enable", false) &&
+    if (::android::gammaosSfBfiEnabled() &&
         android::base::GetProperty("persist.gammaos.bfi.mode", "ctm") == "ctm") {
         ALOGV("canPredictCompositionStrategy: disabled under BFI CTM");
         return false;

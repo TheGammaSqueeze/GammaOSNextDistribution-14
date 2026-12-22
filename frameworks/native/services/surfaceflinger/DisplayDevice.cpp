@@ -25,6 +25,7 @@
 #define ATRACE_TAG ATRACE_TAG_GRAPHICS
 
 #include <common/FlagManager.h>
+#include <common/GammaBfiBackend.h>
 #include <compositionengine/CompositionEngine.h>
 #include <compositionengine/Display.h>
 #include <compositionengine/DisplayColorProfile.h>
@@ -456,7 +457,7 @@ void DisplayDevice::enableRefreshRateOverlay(bool enable, bool setByHwc, bool sh
                                              bool showRenderRate, bool showInMiddle) {
 
     // GammaOS: If BFI is enabled, keep overlay minimal & static to avoid jank.
-    const bool bfiOn = android::base::GetBoolProperty("persist.gammaos.bfi.enable", false);
+    const bool bfiOn = ::android::gammaosSfBfiEnabled();
     const bool bfiRe = bfiOn && (android::base::GetProperty("persist.gammaos.bfi.mode", "ctm") == "re");
     if (bfiOn) {
         showSpinner = false;
@@ -528,7 +529,7 @@ bool DisplayDevice::onKernelTimerChanged(std::optional<DisplayModeId> desiredMod
 void DisplayDevice::animateOverlay() {
 
     // GammaOS: avoid per-frame overlay animation when BFI is active.
-    if (android::base::GetBoolProperty("persist.gammaos.bfi.enable", false)) return;
+    if (::android::gammaosSfBfiEnabled()) return;
 
     if (mRefreshRateOverlay) {
         mRefreshRateOverlay->animate();

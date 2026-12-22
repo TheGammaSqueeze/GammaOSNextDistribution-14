@@ -23,6 +23,7 @@
 #define ATRACE_TAG ATRACE_TAG_GRAPHICS
 
 #include "SurfaceFlinger.h"
+#include <common/GammaBfiBackend.h>
 
 #include <aidl/android/hardware/power/Boost.h>
 #include <android-base/parseint.h>
@@ -436,7 +437,7 @@ static inline bool gamma_bfi_ctm_active() {
 
 void SurfaceFlinger::applyBfiColorTransformLocked(const sp<DisplayDevice>& display, bool black) {
     // Only if enabled *and* mode=ctm; otherwise we do nothing here.
-    if (!android::base::GetBoolProperty("persist.gammaos.bfi.enable", false)) return;
+    if (!::android::gammaosSfBfiEnabled()) return;
     const std::string mode = android::base::GetProperty("persist.gammaos.bfi.mode", "ctm");
     if (mode != "ctm") return;
     if (!display || display->isVirtual()) return;
@@ -2890,7 +2891,7 @@ bool SurfaceFlinger::commit(PhysicalDisplayId pacesetterId,
         // - RenderEngine BFI     (persist.gammaos.bfi.enable && mode=re)
         const bool shaderOn = base::GetBoolProperty("persist.gammaos.shader.enable"s, false);
         const bool subBfiOn = base::GetBoolProperty("persist.gammaos.bfi.subframe.enable"s, false);
-        const bool reBfiOn  = base::GetBoolProperty("persist.gammaos.bfi.enable"s, false) &&
+        const bool reBfiOn  = ::android::gammaosSfBfiEnabled() &&
                               (base::GetProperty("persist.gammaos.bfi.mode"s, "ctm"s) == "re"s);
         const bool postFxOn = shaderOn || subBfiOn || reBfiOn;
         if (postFxOn || sBpGraceFrames > 0) {
@@ -3126,7 +3127,7 @@ CompositeResultsPerDisplay SurfaceFlinger::composite(
         const bool shaderEnabled =
                 android::base::GetBoolProperty("persist.gammaos.shader.enable", false);
         const bool bfiEnabled =
-                android::base::GetBoolProperty("persist.gammaos.bfi.enable", false);
+                ::android::gammaosSfBfiEnabled();
         const bool preFxOK =
                 android::base::GetBoolProperty("persist.gammaos.rgb.sample.pre_fx", true);
         if (preFxOK && shaderEnabled && bfiEnabled && mGammaRgbSampler) {
@@ -3241,7 +3242,7 @@ CompositeResultsPerDisplay SurfaceFlinger::composite(
     }
 
     // GammaOS BFI(CTM): advance cadence at frame start (vsync) to avoid aliasing with animation timing.
-    if (android::base::GetBoolProperty("persist.gammaos.bfi.enable", false) &&
+    if (::android::gammaosSfBfiEnabled() &&
         android::base::GetProperty("persist.gammaos.bfi.mode", "ctm") == "ctm") {
         for (const auto& [id, targeter] : frameTargeters) {
             const uint64_t key = id.value;
@@ -3622,7 +3623,7 @@ CompositeResultsPerDisplay SurfaceFlinger::composite(
     }
 
     // GammaOS BFI: Only force client comp for RenderEngine mode; CTM mode must stay on HWC.
-    const bool bfiEnabledNow = android::base::GetBoolProperty("persist.gammaos.bfi.enable", false);
+    const bool bfiEnabledNow = ::android::gammaosSfBfiEnabled();
     const std::string bfiMode = android::base::GetProperty("persist.gammaos.bfi.mode", "ctm");
     
     // Track CTM-BFI edge so we can push identity CTM once on disable.
@@ -4113,7 +4114,7 @@ CompositeResultsPerDisplay SurfaceFlinger::composite(
     }
 
     // GammaOS: while BFI(CTM) is active, keep ticking every vsync so we present each frame.
-    if (base::GetBoolProperty("persist.gammaos.bfi.enable", false) &&
+    if (::android::gammaosSfBfiEnabled() &&
         (base::GetProperty("persist.gammaos.bfi.mode", "ctm") == "ctm")) {
         scheduleComposite(FrameHint::kNone);
     }
@@ -4531,7 +4532,7 @@ void SurfaceFlinger::onCompositionPresented(PhysicalDisplayId pacesetterId,
     
     // --- GammaOS: BFI present-aligned cadence & always-refresh ---
     {
-        const bool bfiEnabled = android::base::GetBoolProperty("persist.gammaos.bfi.enable", false);
+        const bool bfiEnabled = ::android::gammaosSfBfiEnabled();
         for (const auto& [id, targeter] : frameTargeters) {
             const uint64_t key = id.value;
             auto& st = mBfiStates[key];
@@ -9173,7 +9174,7 @@ void SurfaceFlinger::toggleKernelIdleTimer() {
 
     // GammaOS: keep pipeline hot while ANY post-FX is enabled.
     const bool postFxOn =
-            (base::GetBoolProperty("persist.gammaos.bfi.enable"s, false) &&
+            (::android::gammaosSfBfiEnabled() &&
              (base::GetProperty("persist.gammaos.bfi.mode"s, "ctm"s) == "ctm"s)) ||
             base::GetBoolProperty("persist.gammaos.bfi.subframe.enable"s, false) ||
             base::GetBoolProperty("persist.gammaos.shader.enable"s, false);
@@ -10406,7 +10407,7 @@ status_t SurfaceFlinger::setSmallAreaDetectionThreshold(int32_t appId, float thr
 void SurfaceFlinger::enableRefreshRateOverlay(bool enable) {
     bool setByHwc = getHwComposer().hasCapability(Capability::REFRESH_RATE_CHANGED_CALLBACK_DEBUG);
     // GammaOS: While any BFI mode is active, avoid HWC-driven overlay so CTM applies consistently.
-    const bool bfiOn = android::base::GetBoolProperty("persist.gammaos.bfi.enable", false);
+    const bool bfiOn = ::android::gammaosSfBfiEnabled();
     if (bfiOn) setByHwc = false;
     for (const auto& [id, display] : mPhysicalDisplays) {
         if (display.snapshot().connectionType() == ui::DisplayConnectionType::Internal ||
@@ -10419,7 +10420,7 @@ void SurfaceFlinger::enableRefreshRateOverlay(bool enable) {
                                                      mRefreshRateOverlayShowInMiddle);
                 };
                 const bool effectiveSetByHwc =
-                        setByHwc && !android::base::GetBoolProperty("persist.gammaos.bfi.enable", false);
+                        setByHwc && !::android::gammaosSfBfiEnabled();
                 enableOverlay(effectiveSetByHwc);
                 if (effectiveSetByHwc) {
                     const auto status =

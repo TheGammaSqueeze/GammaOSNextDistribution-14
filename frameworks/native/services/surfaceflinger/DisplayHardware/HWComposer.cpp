@@ -16,6 +16,7 @@
 
 // TODO(b/129481165): remove the #pragma below and fix conversion issues
 #include <chrono>
+#include <common/GammaBfiBackend.h>
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wconversion"
 
@@ -478,7 +479,7 @@ status_t HWComposer::getDeviceCompositionChanges(
     // 2. There is no client composition. Otherwise, we first need to render the
     // client target buffer.
     // GammaOS BFI(CTM): Never skip validate/present when CTM-based BFI is active.
-    const bool __gamma_bfi_enable = android::base::GetBoolProperty("persist.gammaos.bfi.enable", false);
+    const bool __gamma_bfi_enable = ::android::gammaosSfBfiEnabled();
     const std::string __gamma_bfi_mode = android::base::GetProperty("persist.gammaos.bfi.mode", "ctm");
     const bool __gamma_bfi_ctm_active = (__gamma_bfi_enable && __gamma_bfi_mode == "ctm");
     const bool canSkipValidate = !__gamma_bfi_ctm_active && [&] {
@@ -683,7 +684,7 @@ status_t HWComposer::setColorTransform(HalDisplayId displayId, const mat4& trans
     RETURN_IF_INVALID_DISPLAY(displayId, BAD_INDEX);
 
     // GammaOS BFI(CTM) instrumentation: count CTM programs per vsync
-    if (android::base::GetBoolProperty("persist.gammaos.bfi.enable", false) &&
+    if (::android::gammaosSfBfiEnabled() &&
         android::base::GetProperty("persist.gammaos.bfi.mode", "ctm") == "ctm") {
         static int64_t sGammaCtmCount = 0;
         ATRACE_INT("GammaBFI_setColorTransform", ++sGammaCtmCount);

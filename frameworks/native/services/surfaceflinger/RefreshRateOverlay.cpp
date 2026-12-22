@@ -15,6 +15,7 @@
  */
 
 #include <algorithm>
+#include <common/GammaBfiBackend.h>
 
 #include <common/FlagManager.h>
 #include "Client.h"
@@ -164,7 +165,7 @@ RefreshRateOverlay::RefreshRateOverlay(ConstructorTag, FpsRange fpsRange,
     {
         SurfaceComposerClient::Transaction t;
         t.setLayer(mSurfaceControl->get(), INT32_MAX - 2);
-        const bool bfiRe = android::base::GetBoolProperty("persist.gammaos.bfi.enable", false) &&
+        const bool bfiRe = ::android::gammaosSfBfiEnabled() &&
                            (android::base::GetProperty("persist.gammaos.bfi.mode", "ctm") == "re");
         // In BFI RenderEngine mode, do not mark as trusted so it goes through client comp.
         t.setTrustedOverlay(mSurfaceControl->get(), !bfiRe);
@@ -297,7 +298,7 @@ SurfaceComposerClient::Transaction RefreshRateOverlay::createTransaction() const
     const sp<SurfaceControl>& surface = mSurfaceControl->get();
 
     SurfaceComposerClient::Transaction transaction;
-    const bool bfiRe = android::base::GetBoolProperty("persist.gammaos.bfi.enable", false) &&
+    const bool bfiRe = ::android::gammaosSfBfiEnabled() &&
                        (android::base::GetProperty("persist.gammaos.bfi.mode", "ctm") == "re");
     if (isSetByHwc() && !bfiRe) {
         transaction.setFlags(surface, layer_state_t::eLayerIsRefreshRateIndicator,
