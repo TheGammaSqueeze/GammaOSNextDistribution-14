@@ -269,7 +269,7 @@ bool GammaOverdrive::update() {
 }
 
 renderengine::OverdriveSettings GammaOverdrive::settingsFor(const Profile& profile, uint32_t width,
-                                                            uint32_t height) const {
+                                                            uint32_t height, bool turned) const {
     // The KPA's units into the pass's: gains in sixteenths to fractions (the strength on them),
     // 5-bit levels to 0..1 (x8 in 8-bit code values).
     const Knobs& k = mOverride ? mOverrideKnobs : profile.knobs;
@@ -283,8 +283,11 @@ renderengine::OverdriveSettings GammaOverdrive::settingsFor(const Profile& profi
     s.capDown = k.capDown * 8.0f / 255.0f;
     s.head = mEnabled ? k.head * 8.0f / 255.0f : 0.0f;
     if (mPattern.on) {
-        // four boxes stacked in the buffer's height, sweeping across once every 1.5 s
+        // four boxes stacked in the screen's height, sweeping across it once every 1.5 s: in a
+        // buffer turned on its way to the screen, the layout runs along the transposed axes
         s.pattern = true;
+        s.patternSwap = turned;
+        if (turned) std::swap(width, height);
         s.patternMoving = mPattern.moving;
         std::copy(std::begin(mPattern.colour), std::end(mPattern.colour), s.patternColor);
         int side = std::min<int>((int)height / 6, (int)width / 4);
@@ -380,7 +383,11 @@ void GammaOverdrive::prepare(renderengine::RenderEngine& re,
                                       "GammaOverdrivePrevious");
             if (!st.previous) continue;
         }
-        renderengine::OverdriveSettings settings = settingsFor(*profile, st.width, st.height);
+        // Turned: the buffer's own transform and the layer's, combined, include a quarter turn
+        // (layer stack space is what the viewer sees upright).
+        const bool turned = ((snap->geomBufferTransform ^ snap->geomLayerTransform.getOrientation()) &
+                             ui::Transform::ROT_90) != 0;
+        renderengine::OverdriveSettings settings = settingsFor(*profile, st.width, st.height, turned);
         settings.correct = mEnabled && st.previousValid;
 
         // A free pool slot: never the one on screen, nor one whose release is not known yet.
@@ -394,7 +401,11 @@ void GammaOverdrive::prepare(renderengine::RenderEngine& re,
                     // The app buffer's own usage too: the composer takes a buffer it can scan
                     // (e.g. a rotated layer needs the compressed layout the app's buffer has);
                     // without it the layer fell back to client composition.
-                    st.pool[k].texture = makeTexture(re, st.width, st.height, st.format,
+                    // Always RGBA: the render engine reads every correctable format but can draw
+                    // only into RGBA (BGRA has no hardware buffer format of its own and is bound
+                    // read only, RGBX is not renderable in Skia). The pass writes the layer's
+                    // colours with alpha 1 for an opaque one, so the composer shows the same.
+                    st.pool[k].texture = makeTexture(re, st.width, st.height, PIXEL_FORMAT_RGBA_8888,
                                                      "GammaOverdriveOut",
                                                      buffer->getUsage() &
                                                              ~(uint64_t)(GRALLOC_USAGE_SW_READ_MASK |

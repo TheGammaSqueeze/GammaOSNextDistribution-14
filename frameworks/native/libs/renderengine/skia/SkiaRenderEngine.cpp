@@ -1568,7 +1568,7 @@ static const char* kGammaOverdriveSkSL = R"(
         return float3(1.0, 1.0, 0.0);
     }
     float4 source(float2 xy) {
-        return patOn > 0.5 ? float4(odPattern(xy), 1.0) : current.eval(xy);
+        return patOn > 0.5 ? float4(odPattern(patOn > 1.5 ? xy.yx : xy), 1.0) : current.eval(xy);
     }
     half4 main(float2 xy) {
         float4 c = source(xy);
@@ -1578,6 +1578,22 @@ static const char* kGammaOverdriveSkSL = R"(
         return half4(odOne(was.r, want.r), odOne(was.g, want.g), odOne(was.b, want.b), c.a);
     }
 )";
+
+// The buffer formats the overdrive pass can draw into: the ones Skia renders to through their
+// hardware buffer mapping. BGRA is bound as a read only external texture and RGBX maps to a
+// colour type Skia does not render, both abort the process if wrapped as a surface.
+static bool overdriveRenderable(const sp<GraphicBuffer>& buffer) {
+    if (!buffer) return false;
+    switch (buffer->getPixelFormat()) {
+        case PIXEL_FORMAT_RGBA_8888:
+        case PIXEL_FORMAT_RGBA_FP16:
+        case PIXEL_FORMAT_RGBA_1010102:
+        case PIXEL_FORMAT_RGB_565:
+            return true;
+        default:
+            return false;
+    }
+}
 
 void SkiaRenderEngine::drawOverdriveInternal(
         const std::shared_ptr<std::promise<FenceResult>>&& resultPromise,
@@ -1629,7 +1645,7 @@ void SkiaRenderEngine::drawOverdriveInternal(
         builder.uniform("odA") = SkV4{settings.kuphi, settings.kuplo, settings.blend, settings.kdn};
         builder.uniform("odB") = SkV4{settings.threshold, settings.capUp, settings.capDown, head};
         builder.uniform("gainOn") = gainOn ? 1.0f : 0.0f;
-        builder.uniform("patOn") = settings.pattern ? 1.0f : 0.0f;
+        builder.uniform("patOn") = settings.pattern ? (settings.patternSwap ? 2.0f : 1.0f) : 0.0f;
         builder.uniform("patBg") = SkV3{settings.patternColor[0], settings.patternColor[1],
                                         settings.patternColor[2]};
         builder.uniform("patBox") = SkV4{settings.patternLeft, settings.patternSide,
@@ -1641,6 +1657,14 @@ void SkiaRenderEngine::drawOverdriveInternal(
     };
 
     if (output) {
+        // Skia aborts the process when asked to draw into a buffer it cannot render to (a format
+        // it binds as an external texture, such as BGRA): refuse those here instead.
+        if (!overdriveRenderable(output->getBuffer())) {
+            ALOGW("GammaOS overdrive: output format %d is not renderable",
+                  output->getBuffer()->getPixelFormat());
+            resultPromise->set_value(base::unexpected(BAD_VALUE));
+            return;
+        }
         auto outputRef = getOrCreateBackendTexture(output->getBuffer(), true);
         waitFence(grContext, outputFence);
         sk_sp<SkSurface> outputSurface = outputRef->getOrCreateSurface(kSpace, grContext);

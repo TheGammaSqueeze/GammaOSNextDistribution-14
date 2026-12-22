@@ -144,8 +144,9 @@ private:
     void loadConfig();
     const Profile* findProfile(const DisplayInfo& display) const;
     void dropAll();
+    // turned: the buffer reaches the screen turned 90 or 270 degrees (the pattern is transposed)
     renderengine::OverdriveSettings settingsFor(const Profile& profile, uint32_t width,
-                                                uint32_t height) const;
+                                                uint32_t height, bool turned = false) const;
 
     std::vector<Profile> mProfiles;
     bool mConfigLoaded = false;

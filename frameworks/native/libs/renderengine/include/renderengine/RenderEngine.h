@@ -71,9 +71,12 @@ struct OverdriveSettings {
     bool correct = false;     // false: no correction (the output is the source as it is)
     // The four box motion test pattern in place of `current` (sys.gammaos.overdrive.pattern):
     // a field of patternColor, and with patternMoving the four boxes at patternLeft, side
-    // patternSide, gap patternGap (pixels of the buffer, y down).
+    // patternSide, gap patternGap (pixels of the buffer, y down). patternSwap: the layout is in
+    // the buffer's transposed axes (a buffer turned 90 degrees on its way to the screen), so the
+    // boxes sweep across the screen as the viewer sees it.
     bool pattern = false;
     bool patternMoving = false;
+    bool patternSwap = false;
     float patternColor[3] = {0.5f, 0.5f, 0.5f};
     float patternLeft = 0.0f, patternSide = 0.0f, patternGap = 0.0f;
 };
