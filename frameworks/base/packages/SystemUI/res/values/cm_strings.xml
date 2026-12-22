@@ -239,6 +239,7 @@
 
     <!-- Global BFI tile -->
     <string name="quick_settings_global_bfi_label">Global BFI</string>
+    <string name="quick_settings_lcd_overdrive_label">LCD Overdrive</string>
 
     <!-- Start/Select LED tile -->
     <string name="quick_settings_start_select_led_label">Start/Select LED</string>

@@ -43,6 +43,7 @@ import com.android.systemui.qs.tiles.GammaDualFocusTile;
 import com.android.systemui.qs.tiles.GammaSecondaryDisplayTile;
 import com.android.systemui.qs.tiles.GammaSplitBrightnessTile;
 import com.android.systemui.qs.tiles.GlobalBFITile;
+import com.android.systemui.qs.tiles.LcdOverdriveTile;
 import com.android.systemui.qs.tiles.RG477VTile;
 import com.android.systemui.qs.tiles.GammaEQTile;
 import com.android.systemui.qs.tiles.GammaRefreshTile;
@@ -187,6 +188,12 @@ interface LineageModule {
     @StringKey(GammaSplitBrightnessTile.TILE_SPEC)
     fun bindGammaSplitBrightnessTile(gammaSplitBrightnessTile: GammaSplitBrightnessTile): QSTileImpl<*>
 
+
+    /** Inject LcdOverdriveTile into tileMap in QSModule */
+    @Binds
+    @IntoMap
+    @StringKey(LcdOverdriveTile.TILE_SPEC)
+    fun bindLcdOverdriveTile(lcdOverdriveTile: LcdOverdriveTile): QSTileImpl<*>
 
     /** Inject GlobalBFITile into tileMap in QSModule */
     @Binds
