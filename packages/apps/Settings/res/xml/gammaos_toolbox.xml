@@ -224,6 +224,22 @@
             android:defaultValue="false" />
 
         <ListPreference
+            android:key="persist.gammaos.bfi.level"
+            android:title="@string/gammaos_toolbox_bfi_level_title"
+            android:summary="@string/gammaos_toolbox_bfi_level_summary"
+            android:entries="@array/gammaos_bfi_level_entries"
+            android:entryValues="@array/gammaos_bfi_level_values"
+            android:defaultValue="50" />
+
+        <ListPreference
+            android:key="persist.gammaos.bfi.panels"
+            android:title="@string/gammaos_toolbox_bfi_panels_title"
+            android:summary="@string/gammaos_toolbox_bfi_panels_summary"
+            android:entries="@array/gammaos_bfi_panels_entries"
+            android:entryValues="@array/gammaos_bfi_panels_values"
+            android:defaultValue="both" />
+
+        <ListPreference
             android:key="persist.gammaos.bfi.mode"
             android:title="@string/gammaos_toolbox_bfi_mode_title"
             android:summary="@string/gammaos_toolbox_bfi_mode_summary"
@@ -290,6 +306,40 @@
             android:summary="@string/gammaos_toolbox_bfi_seam_follow_summary"
             android:inputType="numberDecimal"
             android:defaultValue="" />
+
+    </PreferenceCategory>
+
+    <!-- ==================== LCD overdrive ==================== -->
+    <PreferenceCategory
+        android:key="category_overdrive"
+        android:title="@string/gammaos_toolbox_category_overdrive">
+
+        <Preference
+            android:key="category_overdrive_description"
+            android:selectable="false"
+            android:summary="@string/gammaos_toolbox_category_overdrive_description" />
+
+        <SwitchPreference
+            android:key="persist.gammaos.overdrive.enable"
+            android:title="@string/gammaos_toolbox_overdrive_enable_title"
+            android:summary="@string/gammaos_toolbox_overdrive_enable_summary"
+            android:defaultValue="false" />
+
+        <ListPreference
+            android:key="persist.gammaos.overdrive.strength"
+            android:title="@string/gammaos_toolbox_overdrive_strength_title"
+            android:summary="@string/gammaos_toolbox_overdrive_strength_summary"
+            android:entries="@array/gammaos_overdrive_strength_entries"
+            android:entryValues="@array/gammaos_overdrive_strength_values"
+            android:defaultValue="100" />
+
+        <ListPreference
+            android:key="persist.gammaos.overdrive.panels"
+            android:title="@string/gammaos_toolbox_overdrive_panels_title"
+            android:summary="@string/gammaos_toolbox_overdrive_panels_summary"
+            android:entries="@array/gammaos_overdrive_panels_entries"
+            android:entryValues="@array/gammaos_overdrive_panels_values"
+            android:defaultValue="top" />
 
     </PreferenceCategory>
 

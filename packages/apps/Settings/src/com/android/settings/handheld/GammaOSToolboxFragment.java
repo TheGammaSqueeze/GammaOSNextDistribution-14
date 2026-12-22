@@ -115,6 +115,15 @@ public class GammaOSToolboxFragment extends SettingsPreferenceFragment {
         DEFAULTS.put("persist.gammaos.bfi.subframe.cadence_min", "1.0");
         DEFAULTS.put("persist.gammaos.bfi.seam_brightness", "");
         DEFAULTS.put("persist.gammaos.bfi.seam_follow_brightness", "");
+        // Vendor backlight strobe (ro.gammaos.bfi.backend=vendor): level and screens
+        DEFAULTS.put("persist.gammaos.bfi.level", "50");
+        DEFAULTS.put("persist.gammaos.bfi.panels", "both");
+
+        // LCD overdrive. "0"/"1", not true/false: SurfaceFlinger and the nano programs read the
+        // switch as a number.
+        DEFAULTS.put("persist.gammaos.overdrive.enable", "0");
+        DEFAULTS.put("persist.gammaos.overdrive.strength", "100");
+        DEFAULTS.put("persist.gammaos.overdrive.panels", "top");
 
         // BFI Flip
         DEFAULTS.put("persist.gammaos.bfi.flip.out_frames", "10");
@@ -308,6 +317,39 @@ public class GammaOSToolboxFragment extends SettingsPreferenceFragment {
         bindSwapSize();
         // Launch target is a two-level app -> activity picker, not a free-text field.
         bindLaunchTarget();
+        applyDeviceVisibility();
+    }
+
+    // SurfaceFlinger's black frame insertion settings, which mean nothing when the vendor strobes
+    // the backlight instead (ro.gammaos.bfi.backend=vendor).
+    private static final String[] SF_BFI_KEYS = {
+        "persist.gammaos.bfi.mode", "persist.gammaos.bfi.preset", "persist.gammaos.bfi.pattern",
+        "persist.gammaos.bfi.black_floor", "persist.gammaos.bfi.polarity_period_ms",
+        "persist.gammaos.bfi.subframe.enable", "persist.gammaos.bfi.subframe.phase_step",
+        "persist.gammaos.bfi.subframe.cadence_min", "persist.gammaos.bfi.seam_brightness",
+        "persist.gammaos.bfi.seam_follow_brightness",
+    };
+    private static final String[] VENDOR_BFI_KEYS = {
+        "persist.gammaos.bfi.level", "persist.gammaos.bfi.panels",
+    };
+
+    private void applyDeviceVisibility() {
+        final boolean vendorBfi = "vendor".equals(SystemProperties.get("ro.gammaos.bfi.backend", ""));
+        for (String k : SF_BFI_KEYS) setPrefVisible(k, !vendorBfi);
+        for (String k : VENDOR_BFI_KEYS) setPrefVisible(k, vendorBfi);
+        setPrefVisible("category_bfi_flip", !vendorBfi);
+        if (vendorBfi) {
+            Preference d = findPreference("category_bfi_description");
+            if (d != null) d.setSummary(R.string.gammaos_toolbox_category_bfi_description_vendor);
+        }
+        // Overdrive only where the vendor ships the panel profiles.
+        setPrefVisible("category_overdrive",
+                new java.io.File("/vendor/etc/gammaos/overdrive.conf").exists());
+    }
+
+    private void setPrefVisible(String key, boolean visible) {
+        Preference p = findPreference(key);
+        if (p != null) p.setVisible(visible);
     }
 
     @Override

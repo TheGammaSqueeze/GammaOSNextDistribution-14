@@ -1518,6 +1518,52 @@
     </string-array>
 
     <!-- GammaOS Toolbox: BFI mode entries -->
+    <string-array name="gammaos_bfi_level_entries">
+        <item>@string/gammaos_toolbox_bfi_level_25</item>
+        <item>@string/gammaos_toolbox_bfi_level_50</item>
+        <item>@string/gammaos_toolbox_bfi_level_75</item>
+    </string-array>
+    <string-array name="gammaos_bfi_level_values" translatable="false">
+        <item>25</item>
+        <item>50</item>
+        <item>75</item>
+    </string-array>
+    <string-array name="gammaos_bfi_panels_entries">
+        <item>@string/gammaos_toolbox_panels_both</item>
+        <item>@string/gammaos_toolbox_panels_top</item>
+        <item>@string/gammaos_toolbox_panels_bottom</item>
+    </string-array>
+    <string-array name="gammaos_bfi_panels_values" translatable="false">
+        <item>both</item>
+        <item>top</item>
+        <item>bottom</item>
+    </string-array>
+    <string-array name="gammaos_overdrive_strength_entries" translatable="false">
+        <item>50%</item>
+        <item>75%</item>
+        <item>100%</item>
+        <item>125%</item>
+        <item>150%</item>
+    </string-array>
+    <string-array name="gammaos_overdrive_strength_values" translatable="false">
+        <item>50</item>
+        <item>75</item>
+        <item>100</item>
+        <item>125</item>
+        <item>150</item>
+    </string-array>
+    <string-array name="gammaos_overdrive_panels_entries">
+        <item>@string/gammaos_toolbox_panels_top</item>
+        <item>@string/gammaos_toolbox_panels_bottom</item>
+        <item>@string/gammaos_toolbox_panels_both</item>
+        <item>@string/gammaos_toolbox_panels_none</item>
+    </string-array>
+    <string-array name="gammaos_overdrive_panels_values" translatable="false">
+        <item>top</item>
+        <item>bottom</item>
+        <item>both</item>
+        <item>none</item>
+    </string-array>
     <string-array name="gammaos_bfi_mode_entries">
         <item>@string/gammaos_toolbox_bfi_mode_ctm</item>
         <item>@string/gammaos_toolbox_bfi_mode_re</item>
