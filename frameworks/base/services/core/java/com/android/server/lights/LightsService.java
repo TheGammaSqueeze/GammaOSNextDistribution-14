@@ -32,6 +32,7 @@ import android.os.Looper;
 import android.os.PermissionEnforcer;
 import android.os.RemoteException;
 import android.os.ServiceManager;
+import android.os.ServiceSpecificException;
 import android.os.SystemProperties;
 import android.os.Trace;
 import android.provider.Settings;
@@ -60,6 +61,10 @@ import vendor.samsung.hardware.light.ISehLights;
 
 public class LightsService extends SystemService {
     static final String TAG = "LightsService";
+
+    // GammaOS: the vendor drives the battery / notification LED itself (see setLightUnchecked).
+    private static final boolean VENDOR_OWNS_STATUS_LED =
+            SystemProperties.getBoolean("ro.vendor.gammaos.status_led_owned", false);
     static final boolean DEBUG = false;
 
     private final LightImpl[] mLightsByType = new LightImpl[LightsManager.LIGHT_ID_COUNT];
@@ -479,6 +484,13 @@ public class LightsService extends SystemService {
 
         private void setLightUnchecked(int color, int mode, int onMS, int offMS,
                 int brightnessMode) {
+            // GammaOS: a vendor that drives its status LED itself (lit only while a charger is
+            // connected) sets ro.vendor.gammaos.status_led_owned. The battery, notification and
+            // attention lights then never reach the HAL, so nothing in the framework relights
+            // the LED for the battery level, a notification or an app.
+            if (isVendorOwnedStatusLight()) {
+                return;
+            }
             Trace.traceBegin(Trace.TRACE_TAG_POWER, "setLightState(" + mHwLight.id + ", 0x"
                     + Integer.toHexString(color) + ")");
             try {
@@ -503,11 +515,22 @@ public class LightsService extends SystemService {
                     setLight_native(mHwLight.id, color, mode, onMS, offMS,
                             brightnessMode, mBrightnessLevel);
                 }
-            } catch (RemoteException | UnsupportedOperationException ex) {
+            } catch (RemoteException | UnsupportedOperationException
+                    | ServiceSpecificException ex) {
+                // A HAL that refuses one light (its sysfs node not writable, for one) must not
+                // take the whole system server down with it.
                 Slog.e(TAG, "Failed issuing setLightState", ex);
             } finally {
                 Trace.traceEnd(Trace.TRACE_TAG_POWER);
             }
+        }
+
+        private boolean isVendorOwnedStatusLight() {
+            if (!VENDOR_OWNS_STATUS_LED) return false;
+            final int type = mHwLight.type;
+            return type == LightsManager.LIGHT_ID_BATTERY
+                    || type == LightsManager.LIGHT_ID_NOTIFICATIONS
+                    || type == LightsManager.LIGHT_ID_ATTENTION;
         }
 
         private boolean shouldBeInLowPersistenceMode() {
