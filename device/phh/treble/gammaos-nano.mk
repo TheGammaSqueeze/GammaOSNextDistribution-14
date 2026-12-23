@@ -142,7 +142,11 @@ PRODUCT_COPY_FILES += \
     gammaos/emulators/azahar-nano/prebuilt/gpu_drivers/gammaos-turnip-adreno-610-m26/meta.json:system/etc/azahar-nano/gpu_drivers/gammaos-turnip-adreno-610-m26/meta.json \
     gammaos/emulators/azahar-nano/prebuilt/gpu_drivers/gammaos-turnip-adreno-610-m26/vulkan.gammaos.so:system/etc/azahar-nano/gpu_drivers/gammaos-turnip-adreno-610-m26/vulkan.gammaos.so \
     gammaos/emulators/azahar-nano/prebuilt/gpu_drivers/malisx2-g52/meta.json:system/etc/azahar-nano/gpu_drivers/malisx2-g52/meta.json \
-    gammaos/emulators/azahar-nano/prebuilt/gpu_drivers/malisx2-g52/libvulkan_malisx2.so:system/etc/azahar-nano/gpu_drivers/malisx2-g52/libvulkan_malisx2.so
+    gammaos/emulators/azahar-nano/prebuilt/gpu_drivers/malisx2-g52/libvulkan_malisx2.so:system/etc/azahar-nano/gpu_drivers/malisx2-g52/libvulkan_malisx2.so \
+    gammaos/emulators/azahar-nano/prebuilt/gpu_drivers/turnip_mrpurple_T31v2-toasted/meta.json:system/etc/azahar-nano/gpu_drivers/turnip_mrpurple_T31v2-toasted/meta.json \
+    gammaos/emulators/azahar-nano/prebuilt/gpu_drivers/turnip_mrpurple_T31v2-toasted/vulkan.purple.so:system/etc/azahar-nano/gpu_drivers/turnip_mrpurple_T31v2-toasted/vulkan.purple.so \
+    gammaos/emulators/azahar-nano/prebuilt/gpu_drivers/turnip-a22-26.3.1/meta.json:system/etc/azahar-nano/gpu_drivers/turnip-a22-26.3.1/meta.json \
+    gammaos/emulators/azahar-nano/prebuilt/gpu_drivers/turnip-a22-26.3.1/libvulkan_freedreno.so:system/etc/azahar-nano/gpu_drivers/turnip-a22-26.3.1/libvulkan_freedreno.so
 PRODUCT_PRODUCT_PROPERTIES += \
     persist.gammaos.nano.azahar_nano=1
 endif
