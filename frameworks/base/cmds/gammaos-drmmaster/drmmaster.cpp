@@ -71,8 +71,17 @@ static void resolveReal() {
 // master window. Everything else (GEM, prime, property reads, WAIT_VBLANK,
 // driver commands) passes straight through and is only retried with master
 // if the kernel answered EACCES, so a blocking vblank wait never holds the lock.
+//
+// GETCONNECTOR is not gated, but since kernel 5.10 it only probes a connector's
+// modes for the master: any other caller gets the list as it was last probed,
+// without an error to retry on. On a boot straight into Android nobody has probed
+// the panels yet, so the composer was told of panels without a single mode and
+// crashed on them, over and over. (On a boot into the nano home the home has
+// already probed them.)
 static bool needsMaster(int request) {
     switch (_IOC_NR((unsigned)request)) {
+        case 0xa7:  // GETCONNECTOR
+            return true;
         case 0xa2: case 0xa3: case 0xa5: case 0xab: case 0xb0:
         case 0xb1: case 0xba: case 0xbb: case 0xbc:
             return true;
