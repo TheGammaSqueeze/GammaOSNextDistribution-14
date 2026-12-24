@@ -4495,8 +4495,19 @@ void InputDispatcher::notifyKey(const NotifyKeyArgs& args) {
             android::base::GetBoolProperty("persist.gammaos.rotate.enabled", false)
             && android::base::GetIntProperty("persist.gammaos.rotate.key_type", 1) == 1 /* EV_KEY */
             && args.scanCode == android::base::GetIntProperty("persist.gammaos.rotate.key_code", 88);
+    // GammaOS: the Control Center button (PhoneWindowManager.gammaCcKeyEvent) reaches the policy
+    // too, so the nano menu it raised over an app can be lowered by it again and a release is
+    // never lost to a gate that closed after the press. The policy takes it whole; the dispatch
+    // gate below keeps it from the app either way.
+    int gammaCcScan = android::base::GetIntProperty("persist.gammaos.cc.key", -1);
+    if (gammaCcScan < 0) {
+        gammaCcScan = android::base::GetIntProperty("persist.gammaos.nano.cc.keycode", 0);
+        if (gammaCcScan <= 0) gammaCcScan = 204 /* KEY_ALL_APPLICATIONS */;
+    }
+    const bool gammaCcKey = gammaCcScan > 0 && args.scanCode == gammaCcScan;
     if (android::base::GetBoolProperty("sys.gammaos.nano.drop_input", false)
             && !gammaSlideKey
+            && !gammaCcKey
             && args.keyCode != 4 /* AKEYCODE_BACK */
             && args.keyCode != 26 /* AKEYCODE_POWER */
             && args.keyCode != 24 /* AKEYCODE_VOLUME_UP */
@@ -4588,6 +4599,16 @@ void InputDispatcher::notifyMotion(const NotifyMotionArgs& args) {
     // GammaOS Nano: drop all motion events during nano→RetroArch transition
     if (android::base::GetBoolProperty("sys.gammaos.nano.drop_input", false)) {
         return;
+    }
+    // GammaOS Nano: the Control Center shown over an app that has the bottom screen takes that
+    // screen's touch and nothing else (sys.gammaos.nano.cc.grab_display names the display, -1
+    // or unset none). The app keeps the pad and its other screen: holding everything back, as
+    // drop_input does, left the game without a controller while the centre was up.
+    {
+        const int grab = android::base::GetIntProperty("sys.gammaos.nano.cc.grab_display", -1);
+        if (grab >= 0 && args.displayId == grab) {
+            return;
+        }
     }
     if (debugInboundEventDetails()) {
         ALOGD("notifyMotion - id=%" PRIx32 " eventTime=%" PRId64 ", deviceId=%d, source=%s, "

@@ -783,18 +783,30 @@ public class PhoneWindowManager implements WindowManagerPolicy {
     private final Runnable mNanoBackEmergencyRunnable = () -> {
         // The timer fired, so it is no longer pending. Re-arm the flag now (not on the
         // key-up) because the recovered home re-grabs input exclusively, so PWM never
-        // sees the BACK/MODE key-up - leaving the flag stuck true would block a second
+        // sees the BACK key-up - leaving the flag stuck true would block a second
         // recovery. Harmless in the appLaunched branch (nanoKillAppAndRestart also clears
         // it) and correct for the drop_input / dead-home branches.
         mNanoBackEmergencyPending = false;
         if (!android.os.SystemProperties.getBoolean("sys.gammaos.minimal_boot", false)) return;
+        // A key-up can be lost on its way here (the home raising drop_input or taking the
+        // pad between the press and the release): the timer alone would then close the app
+        // ten seconds after a short press. The key's own state, read from the device, says
+        // whether Back is still held; a key no device reports is taken as held, so the
+        // recovery stays reachable.
+        if (mInputManagerInternal != null
+                && mInputManagerInternal.getKeyCodeState(-1,
+                        android.view.InputDevice.SOURCE_ANY, KeyEvent.KEYCODE_BACK)
+                        == 0 /* up: -1 is "no device reports the key", 1 and 2 are down */) {
+            Slog.i(TAG, "GammaOS Nano: 10s BACK hold timer ran out with Back released, ignored");
+            return;
+        }
         // Trigger if app is launched OR if drop_input is stuck (crash left it set)
         boolean appLaunched = "1".equals(android.os.SystemProperties.get(
                 "sys.gammaos.nano.app_launched", "0"));
         boolean dropStuck = "1".equals(android.os.SystemProperties.get(
                 "sys.gammaos.nano.drop_input", "0"));
         if (appLaunched || dropStuck) {
-            Slog.i(TAG, "GammaOS Nano: 10s BACK/MODE hold emergency exit triggered"
+            Slog.i(TAG, "GammaOS Nano: 10s BACK hold emergency exit triggered"
                     + " (appLaunched=" + appLaunched + " dropStuck=" + dropStuck + ")");
             // Clear drop_input unconditionally so nano menu can receive input
             android.os.SystemProperties.set("sys.gammaos.nano.drop_input", "0");
@@ -815,14 +827,14 @@ public class PhoneWindowManager implements WindowManagerPolicy {
                 // init also auto-respawns a dead overlay service. Never start the DRM
                 // home here - DRM-home XOR overlay must hold. (nanoRaiseOverlayHome is
                 // only correct once the overlay has actually run.)
-                Slog.i(TAG, "GammaOS Nano: 10s BACK/MODE hold - overlay home dead,"
+                Slog.i(TAG, "GammaOS Nano: 10s BACK hold - overlay home dead,"
                         + " re-raising it");
                 nanoRaiseOverlayHome();
             } else {
                 // The DRM cold-boot home died. Clear any stale show_overlay (a leftover
                 // 1 would park a fresh DRM home into an invisible "occluded" state) and
                 // restart it via the init property.
-                Slog.i(TAG, "GammaOS Nano: 10s BACK/MODE hold - DRM home dead,"
+                Slog.i(TAG, "GammaOS Nano: 10s BACK hold - DRM home dead,"
                         + " restarting it");
                 android.os.SystemProperties.set("sys.gammaos.nano.show_overlay", "0");
                 android.os.SystemProperties.set("sys.gammaos.nano.restart", "1");
@@ -1807,6 +1819,13 @@ public class PhoneWindowManager implements WindowManagerPolicy {
                         || "running".equals(android.os.SystemProperties.get(
                                 "init.svc.gammaos-nano-overlay", ""));
                 if (!homeAlive) {
+                    // A nano emulator has the panels and answers the hold itself (its home is
+                    // stopped on purpose): starting the home here would run it under the game.
+                    if (com.android.server.NanoNativeSession.isActive()) {
+                        Slog.d(TAG, "GammaOS Nano: power long press -> native session live,"
+                                + " the home is not started");
+                        return;
+                    }
                     android.os.SystemProperties.set("sys.gammaos.nano.restart", "1");
                     Slog.d(TAG, "GammaOS Nano: power long press -> no home running, starting it");
                     return;
@@ -2659,30 +2678,24 @@ public class PhoneWindowManager implements WindowManagerPolicy {
     }
 
     // GammaOS Nano: schedule (on key-down) or cancel (on key-up) the 10s emergency-recovery
-    // hold. Shared by BACK and BTN_MODE so either can trigger it - the retro gamepad emits
-    // BTN_MODE (Generic.kl -> BUTTON_MODE), not a BACK keycode, so MODE is the reachable key
-    // there while BACK covers keyboards / devices that map it. Fires while an app is
-    // launched/frozen, when drop_input is stuck from a crash, or when the home process itself
-    // has died (nanoHomeDead); the runnable then restarts the right home.
+    // hold of the BACK key. Back is the one key that leaves an app by being held: the home
+    // (mode) button never does, and a console with no Back key closes an app from the
+    // Control Center. Fires while an app is launched/frozen, when drop_input is stuck from a
+    // crash, or when the home process itself has died (nanoHomeDead); the runnable then
+    // restarts the right home. Every press starts the ten seconds anew, so a timer left
+    // over from a press whose release was lost cannot cut a later hold short.
     private void nanoEmergencyHoldKey(boolean down) {
-        if (down) {
-            if (!mNanoBackEmergencyPending
-                    && android.os.SystemProperties.getBoolean(
-                            "sys.gammaos.minimal_boot", false)
-                    && ("1".equals(android.os.SystemProperties.get(
-                            "sys.gammaos.nano.app_launched", "0"))
-                        || "1".equals(android.os.SystemProperties.get(
-                            "sys.gammaos.nano.drop_input", "0"))
-                        || nanoHomeDead())) {
-                mNanoBackEmergencyPending = true;
-                mHandler.postDelayed(mNanoBackEmergencyRunnable,
-                        NANO_BACK_EMERGENCY_MS);
-            }
-        } else {
-            if (mNanoBackEmergencyPending) {
-                mHandler.removeCallbacks(mNanoBackEmergencyRunnable);
-                mNanoBackEmergencyPending = false;
-            }
+        mHandler.removeCallbacks(mNanoBackEmergencyRunnable);
+        mNanoBackEmergencyPending = false;
+        if (down
+                && android.os.SystemProperties.getBoolean("sys.gammaos.minimal_boot", false)
+                && ("1".equals(android.os.SystemProperties.get(
+                        "sys.gammaos.nano.app_launched", "0"))
+                    || "1".equals(android.os.SystemProperties.get(
+                        "sys.gammaos.nano.drop_input", "0"))
+                    || nanoHomeDead())) {
+            mNanoBackEmergencyPending = true;
+            mHandler.postDelayed(mNanoBackEmergencyRunnable, NANO_BACK_EMERGENCY_MS);
         }
     }
 
@@ -3399,6 +3412,9 @@ public class PhoneWindowManager implements WindowManagerPolicy {
         // state and quits on. A dedicated poll is used rather than
         // SystemProperties.addChangeCallback (which did not fire reliably from
         // init()); the read is a cheap shared-memory lookup so the cadence is free.
+        // The Control Center button is acted on here (gammaCcKeyEvent): nano reads it itself
+        // only where this is missing (a home newer than its system image).
+        android.os.SystemProperties.set("sys.gammaos.nano.cc.keypolicy", "1");
         Thread nanoEscThread = new Thread(() -> {
             while (true) {
                 try {
@@ -3410,6 +3426,18 @@ public class PhoneWindowManager implements WindowManagerPolicy {
                                 + "sending ESCAPE to the foreground game");
                         mHandler.post(() ->
                                 triggerVirtualKeypress(KeyEvent.KEYCODE_ESCAPE));
+                    }
+                    // The Control Center's Exit app button (sys.gammaos.nano.cc.exit_app): the
+                    // app is left exactly as a held Back leaves it, so a console with no Back
+                    // button, or a player who prefers the touch screen, gets the same clean
+                    // exit (a RetroArch or DraStic game saves its state first, an app kept in
+                    // the background stays alive).
+                    if ("1".equals(android.os.SystemProperties.get(
+                            "sys.gammaos.nano.cc.exit_app", "0"))) {
+                        android.os.SystemProperties.set(
+                                "sys.gammaos.nano.cc.exit_app", "0");
+                        Slog.i(TAG, "GammaOS Nano: Control Center asked to exit the app");
+                        mHandler.post(this::backLongPress);
                     }
                     Thread.sleep(100);
                 } catch (InterruptedException ie) {
@@ -5257,35 +5285,6 @@ public class PhoneWindowManager implements WindowManagerPolicy {
                     logKeyboardSystemsEvent(event, KeyboardLogEvent.ALL_APPS);
                 }
                 return true;
-            case KeyEvent.KEYCODE_BUTTON_MODE:
-                // GammaOS: a device whose bottom screen toggle is the pad's mode button
-                // (persist.gammaos.nano.cc.keycode=316, the RP Duo Lite). While an app runs on
-                // the bottom screen the press is kept from the apps, whichever screen has the
-                // focus (RetroArch would otherwise open its menu on the same press):
-                //  - nano mode: nano reads the press itself from the pad device and shows or
-                //    hides the Control Center over the bottom app;
-                //  - launcher mode: the launcher's secondary home is brought over the bottom
-                //    app, and the next press brings the app back in front of it.
-                // With nothing but the home on the bottom screen the press goes to the game.
-                if (SystemProperties.getInt("persist.gammaos.nano.cc.keycode", 0) == 316) {
-                    if (SystemProperties.getBoolean("sys.gammaos.minimal_boot", false)) {
-                        if (!SystemProperties.get("sys.gammaos.nano.cc.bottomapp", "").isEmpty()) {
-                            return true;
-                        }
-                    } else if (gammaBottomAppPresent()) {
-                        // The press arrives twice (the pad's own device and gammapad's virtual
-                        // one both report it); only the first release within 400 ms toggles.
-                        if (!down) {
-                            final long nowMs = SystemClock.uptimeMillis();
-                            if (nowMs - mGammaModeButtonUpMs > 400) {
-                                mGammaModeButtonUpMs = nowMs;
-                                gammaToggleBottomLauncher();
-                            }
-                        }
-                        return true;
-                    }
-                }
-                break;
             case KeyEvent.KEYCODE_NOTIFICATION:
                 if (!down) {
                     toggleNotificationPanel();
@@ -6960,13 +6959,16 @@ public class PhoneWindowManager implements WindowManagerPolicy {
                 }
             }
         }
-        // GammaOS Nano: 10s emergency-recovery hold on BACK or BTN_MODE. Held for 10s it
-        // recovers a launched/frozen app, a stuck drop_input from a crash, or a dead home
-        // process (nanoHomeDead). MODE is included because the retro gamepad emits BTN_MODE
-        // (Generic.kl -> BUTTON_MODE), not a BACK keycode, so MODE is the reachable key there
-        // while BACK still works for keyboards / devices that map it.
-        if (keyCode == KeyEvent.KEYCODE_BACK
-                || keyCode == KeyEvent.KEYCODE_BUTTON_MODE) {
+        // GammaOS: the Control Center button (gammaCcKeyEvent). Taken whole while it has
+        // something to act on, so no app sees it (an app that ignored it got it back as HOME).
+        if (gammaCcKeyEvent(event)) {
+            return 0;
+        }
+        // GammaOS Nano: 10s emergency-recovery hold on BACK. Held for 10s it recovers a
+        // launched/frozen app, a stuck drop_input from a crash, or a dead home process
+        // (nanoHomeDead). The home (mode) button is not part of it: holding it never
+        // closes an app.
+        if (keyCode == KeyEvent.KEYCODE_BACK && event.getRepeatCount() == 0) {
             nanoEmergencyHoldKey(down);
         }
         boolean isWakeKey = (policyFlags & WindowManagerPolicy.FLAG_WAKE) != 0
@@ -9415,11 +9417,176 @@ public class PhoneWindowManager implements WindowManagerPolicy {
                 targetDisplayId, true /* allowInstrumenting */, fromHomeKey);
     }
 
+    // ---- GammaOS: the Control Center button -------------------------------------------------
+    // One button of the console calls the Control Center. Which button, and what a press, a
+    // double press and a hold of it do, are the player's to choose (GammaOS Toolbox and the
+    // Control Center's own options):
+    //   persist.gammaos.cc.key          the button, as its evdev scan code (0: none). Unset: the
+    //                                   console's own (persist.gammaos.nano.cc.keycode from its
+    //                                   vendor), else KEY_ALL_APPLICATIONS (204).
+    //   persist.gammaos.cc.key.tap      cc (default) | menu | home | none
+    //   persist.gammaos.cc.key.double   none (default) | cc | menu | home
+    //   persist.gammaos.cc.key.hold     menu (default) | cc | home | none
+    //   persist.gammaos.cc.combo        two buttons that toggle the Control Center when held
+    //                                   together, "scan+scan" (unset: none). They still reach
+    //                                   the app, as any button combination does.
+    // cc: the Control Center shown or hidden. menu: what holding the power button shows (the
+    // nano menu over the app in nano mode, the power menu otherwise). home: leave the app for
+    // the home. Holding the button never closes an app unless the player chose "home" for it.
+    // A double press that is set makes a single press wait the double press time out.
+    private boolean mGammaCcDown;
+    private boolean mGammaCcHoldFired;
+    private boolean mGammaCcTapPending;
+    private int mGammaCcDeviceId;
+    private boolean mGammaCcComboA, mGammaCcComboB, mGammaCcComboFired;
+    private final Runnable mGammaCcHoldRunnable = () -> {
+        if (!mGammaCcDown) return;
+        mGammaCcHoldFired = true;
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, false, "GammaOS - Control Center button hold");
+        gammaCcAct(gammaCcAction("hold", "menu"));
+    };
+    private final Runnable mGammaCcTapRunnable = () -> {
+        if (!mGammaCcTapPending) return;
+        mGammaCcTapPending = false;
+        gammaCcAct(gammaCcAction("tap", "cc"));
+    };
+
+    private int gammaCcKeyScan() {
+        final int chosen = SystemProperties.getInt("persist.gammaos.cc.key", -1);
+        if (chosen >= 0) return chosen;
+        final int own = SystemProperties.getInt("persist.gammaos.nano.cc.keycode", 0);
+        return own > 0 ? own : 204 /* KEY_ALL_APPLICATIONS */;
+    }
+
+    private String gammaCcAction(String gesture, String def) {
+        final String v = SystemProperties.get("persist.gammaos.cc.key." + gesture, def);
+        return v.isEmpty() ? def : v;
+    }
+
+    // Whether the button has something to act on now. Nano mode: an Android app the home
+    // launched is in front (at the home itself and in a nano emulator the button is theirs,
+    // they read the pad themselves). Launcher mode: a console with a bottom screen, once it
+    // is set up and unlocked (there the Control Center lives on that screen; with one
+    // screen the button stays what it is, which matters where it is the console's HOME key).
+    private boolean gammaCcKeyInContext() {
+        if (SystemProperties.getBoolean("sys.gammaos.minimal_boot", false)) {
+            if (com.android.server.NanoNativeSession.isActive()) return false;
+            return "1".equals(SystemProperties.get("sys.gammaos.nano.app_launched", "0"));
+        }
+        return gammaBottomDisplayId() >= 0 && isUserSetupComplete() && !keyguardOn();
+    }
+
+    private void gammaCcAct(String act) {
+        final boolean nano = SystemProperties.getBoolean("sys.gammaos.minimal_boot", false);
+        Slog.i(TAG, "GammaOS: Control Center button -> " + act + (nano ? " (nano)" : " (launcher)"));
+        switch (act) {
+            case "cc":
+                if (nano) {
+                    // nano owns its Control Center: it polls this and shows or hides it
+                    SystemProperties.set("sys.gammaos.nano.cc.toggle", "1");
+                } else {
+                    gammaToggleBottomLauncher();
+                }
+                break;
+            case "menu":
+                if (nano && SystemProperties.getBoolean("persist.gammaos.nano.overlay", false)) {
+                    // what a hold of the power button does over an app: the nano menu up or down
+                    final boolean shown = "1".equals(SystemProperties.get(
+                            "sys.gammaos.nano.show_overlay", "0"));
+                    SystemProperties.set("sys.gammaos.nano.show_overlay", shown ? "0" : "1");
+                } else {
+                    showGlobalActions();
+                }
+                break;
+            case "home":
+                if (nano) {
+                    nanoKillAppAndRestart(false);
+                } else {
+                    launchHomeFromHotKey(DEFAULT_DISPLAY);
+                }
+                break;
+            default:
+                break;
+        }
+    }
+
+    // The two buttons of the combination, held together: the Control Center once per hold.
+    private void gammaCcComboEvent(KeyEvent event) {
+        final String combo = SystemProperties.get("persist.gammaos.cc.combo", "");
+        if (combo.isEmpty()) return;
+        final int plus = combo.indexOf('+');
+        if (plus <= 0) return;
+        int a, b;
+        try {
+            a = Integer.parseInt(combo.substring(0, plus).trim());
+            b = Integer.parseInt(combo.substring(plus + 1).trim());
+        } catch (NumberFormatException e) {
+            return;
+        }
+        final int scan = event.getScanCode();
+        if (scan != a && scan != b) return;
+        final boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
+        if (scan == a) mGammaCcComboA = down;
+        if (scan == b) mGammaCcComboB = down;
+        if (!(mGammaCcComboA && mGammaCcComboB)) {
+            mGammaCcComboFired = false;
+        } else if (!mGammaCcComboFired && gammaCcKeyInContext()) {
+            mGammaCcComboFired = true;
+            gammaCcAct("cc");
+        }
+    }
+
+    // A key event before it is queued: true when it was the Control Center button and is taken.
+    private boolean gammaCcKeyEvent(KeyEvent event) {
+        if (!mDefaultDisplayPolicy.isAwake()) return false;
+        gammaCcComboEvent(event);
+        final int scan = gammaCcKeyScan();
+        if (scan <= 0 || event.getScanCode() != scan) return false;
+        final String tap = gammaCcAction("tap", "cc");
+        final String dbl = gammaCcAction("double", "none");
+        final String hold = gammaCcAction("hold", "menu");
+        if ("none".equals(tap) && "none".equals(dbl) && "none".equals(hold)) return false;
+        if (!gammaCcKeyInContext()) {
+            mGammaCcDown = false;
+            return false;
+        }
+        final boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
+        if (down) {
+            // (a pad can report one press on two devices, its own and gammapad's: the first
+            // device to say so is the one listened to until it lets go)
+            if (mGammaCcDown || event.getRepeatCount() != 0) return true;
+            mGammaCcDown = true;
+            mGammaCcHoldFired = false;
+            mGammaCcDeviceId = event.getDeviceId();
+            mHandler.removeCallbacks(mGammaCcHoldRunnable);
+            if (!"none".equals(hold)) {
+                mHandler.postDelayed(mGammaCcHoldRunnable, ViewConfiguration.getLongPressTimeout());
+            }
+            return true;
+        }
+        if (!mGammaCcDown || event.getDeviceId() != mGammaCcDeviceId) return true;
+        mGammaCcDown = false;
+        mHandler.removeCallbacks(mGammaCcHoldRunnable);
+        if (mGammaCcHoldFired) return true;
+        if (!"none".equals(dbl)) {
+            if (mGammaCcTapPending) {
+                mGammaCcTapPending = false;
+                mHandler.removeCallbacks(mGammaCcTapRunnable);
+                mHandler.post(() -> gammaCcAct(dbl));
+            } else {
+                mGammaCcTapPending = true;
+                mHandler.postDelayed(mGammaCcTapRunnable, ViewConfiguration.getDoubleTapTimeout());
+            }
+        } else {
+            mHandler.post(() -> gammaCcAct(tap));
+        }
+        return true;
+    }
+
     // GammaOS dual screen, launcher mode: the bottom screen's logical display is named by
     // persist.gammaos.nano.cc.bottomdisplay (the same id nano uses); its home is the GammaOS
     // secondary home activity (vendor gammaos-sechome.sh places it there), an ordinary task, so
     // it is told apart by package. Tasks come top first.
-    private long mGammaModeButtonUpMs = 0;
     private static final String GAMMA_SECONDARY_HOME_PKG = "com.gammaos.secondaryhome";
     private static final String GAMMA_SECONDARY_HOME_SVC =
             "com.gammaos.secondaryhome.OverlayService";
@@ -9452,20 +9619,9 @@ public class PhoneWindowManager implements WindowManagerPolicy {
         return disp >= 0 && !SystemProperties.get("sys.gammaos.presentation." + disp, "").isEmpty();
     }
 
-    // An app (anything but the home) runs on the bottom screen, in front of the home or behind
-    // it, or presents on it from the top screen.
-    private boolean gammaBottomAppPresent() {
-        if (gammaBottomPresentation()) return true;
-        final java.util.List<ActivityTaskManager.RootTaskInfo> tasks = gammaBottomTasks();
-        if (tasks == null) return false;
-        for (ActivityTaskManager.RootTaskInfo t : tasks) {
-            if (!gammaIsBottomHome(t)) return true;
-        }
-        return false;
-    }
-
-    // The pad's mode button in launcher mode: the bottom app in front -> the secondary home over
-    // it; the home in front with an app behind -> that app back in front.
+    // The Control Center in launcher mode, shown or hidden: the bottom app in front -> the
+    // centre over it; the home in front with an app behind -> that app back in front; nothing
+    // but the home down there -> the centre is what is showing already.
     private void gammaToggleBottomLauncher() {
         final int disp = gammaBottomDisplayId();
         final java.util.List<ActivityTaskManager.RootTaskInfo> tasks = gammaBottomTasks();
