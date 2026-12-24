@@ -249,6 +249,17 @@ void GammaOverdrive::pollSettings() {
     }
     mPanels = panels;
 
+    // Tracking: the test property first, then the setting.
+    std::string trackText = base::GetProperty("sys.gammaos.overdrive.track", "");
+    if (trackText.empty()) trackText = base::GetProperty("persist.gammaos.overdrive.track", "");
+    float track = trackText.empty() ? 0.0f : strtof(trackText.c_str(), nullptr);
+    if (!(track > 0.0f) || track > 4.0f) track = 0.0f;
+    if (track != mTrack) {
+        if (track > 0.0f) ALOGI("tracking on (trust %g)", track);
+        else ALOGI("tracking off");
+    }
+    mTrack = track;
+
     // Live knobs: KUPHI,KUPLO,GAM,KDN,THR,CAPUP,CAPDN[,HEADHI[,HEADLO[,UPDST,DNDST]]] (one
     // headroom number alone is both ends)
     const std::string od = base::GetProperty("sys.gammaos.overdrive.od", "");
@@ -424,6 +435,7 @@ void GammaOverdrive::prepare(renderengine::RenderEngine& re,
                 // The follow-up: the same picture uncorrected. The buffer change is enough for
                 // HWC; client composition also needs the area marked dirty.
                 st.followUpOwed = false;
+                st.landingValid = false;   // (tracking: the panel is taken to have arrived)
                 const Rect r(static_cast<int32_t>(std::floor(b.left)),
                              static_cast<int32_t>(std::floor(b.top)),
                              static_cast<int32_t>(std::ceil(b.right)),
@@ -483,7 +495,27 @@ void GammaOverdrive::prepare(renderengine::RenderEngine& re,
             re.drawOverdrive(settings, snap->externalTexture, dupFence(snap->acquireFence),
                              st.previous, nullptr, {});
             st.previousValid = true;
+            st.landingValid = false;
             continue;
+        }
+
+        // Tracking: this frame corrected from the landings of the frame before when it followed
+        // at once, and its own landings kept for the next (the other buffer of the two).
+        const bool track = mTrack > 0.0f && settings.correct;
+        const int landingNext = st.landingNow ^ 1;
+        if (track) {
+            for (auto& l : st.landing) {
+                if (!l) {
+                    l = makeTexture(re, st.width, st.height, PIXEL_FORMAT_RGBA_8888,
+                                    "GammaOverdriveLanding");
+                }
+            }
+        }
+        const bool trackable = track && st.landing[0] && st.landing[1];
+        if (trackable) {
+            settings.track = mTrack;
+            settings.landingIn = st.landingValid ? st.landing[st.landingNow] : nullptr;
+            settings.landingOut = st.landing[landingNext];
         }
 
         OutSlot& out = st.pool[slot];
@@ -494,8 +526,11 @@ void GammaOverdrive::prepare(renderengine::RenderEngine& re,
         if (!result.ok()) {
             ALOGW("overdrive pass failed (%d), layer goes out uncorrected", result.error());
             st.previousValid = false;
+            st.landingValid = false;
             continue;
         }
+        if (trackable) st.landingNow = landingNext;
+        st.landingValid = trackable;
         mSwaps.push_back({fe, snap->externalTexture, snap->buffer, snap->acquireFence});
         snap->externalTexture = out.texture;
         snap->buffer = out.texture->getBuffer();

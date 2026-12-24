@@ -1531,10 +1531,14 @@ namespace skia {
 // colour conversion): the rule works on the panel's own code values. `previous` is the
 // uncorrected frame before. With `patOn` the four box test pattern stands in for `current`, so
 // it goes through exactly this correction. The same effect copies the uncorrected picture into
-// `previous` (gainOn 0, no headroom).
+// `previous` (gainOn 0, no headroom). gainOn 2 gives where the panel lands after the corrected
+// frame in place of what it is sent (the tracking, see OverdriveSettings); with trackOn
+// `previous` holds those landings of the frame before, levels as the panel was sent them.
 static const char* kGammaOverdriveSkSL = R"(
     uniform shader current;
     uniform shader previous;
+    uniform float trackOn;
+    uniform float landTrust;
     uniform float4 odA;        // kuphi, kuplo, blend, kdn
     uniform float4 odB;        // threshold, capUp, capDown, headLow
     uniform float odSpan;
@@ -1561,6 +1565,14 @@ static const char* kGammaOverdriveSkSL = R"(
                           : odA.w * max(1.0 - odDst.y * c, 0.0);
         return clamp(c + clamp(k * d, -odB.z, odB.y), 0.0, 1.0);
     }
+    float odLandOne(float p, float c) {
+        float d = c - p;
+        if (abs(d) <= odB.x) return c;
+        float k = d > 0.0 ? odUp(p) * max(1.0 - odDst.x * c, 0.0)
+                          : odA.w * max(1.0 - odDst.y * c, 0.0);
+        float o = clamp(c + clamp(k * d, -odB.z, odB.y), 0.0, 1.0);
+        return p + (o - p) * min(landTrust / (1.0 + k), 1.0);
+    }
     float3 odPattern(float2 xy) {
         float2 q = floor(xy);
         if (patBox.w < 0.5 || q.x < patBox.x || q.x >= patBox.x + patBox.y) return patBg;
@@ -1582,7 +1594,12 @@ static const char* kGammaOverdriveSkSL = R"(
         float4 c = source(xy);
         float3 want = odB.w + c.rgb * odSpan;
         if (gainOn < 0.5) return half4(half3(want), half(c.a));
-        float3 was = odB.w + previous.eval(xy).rgb * odSpan;
+        float3 pv = previous.eval(xy).rgb;
+        float3 was = trackOn > 0.5 ? pv : odB.w + pv * odSpan;
+        if (gainOn > 1.5) {
+            return half4(odLandOne(was.r, want.r), odLandOne(was.g, want.g),
+                         odLandOne(was.b, want.b), 1.0);
+        }
         return half4(odOne(was.r, want.r), odOne(was.g, want.g), odOne(was.b, want.b), c.a);
     }
 )";
@@ -1646,7 +1663,10 @@ void SkiaRenderEngine::drawOverdriveInternal(
     sk_sp<SkShader> currentShader =
             currentImage->makeRawShader(SkTileMode::kClamp, SkTileMode::kClamp, nearest);
 
-    auto pass = [&](const sk_sp<SkShader>& previousShader, bool gainOn, float headLow, float span) {
+    // gain 0: the picture as it is; 1: corrected; 2: where the panel lands after the corrected
+    // frame. fromLandings: previousShader holds the landings of the frame before.
+    auto pass = [&](const sk_sp<SkShader>& previousShader, int gain, float headLow, float span,
+                    bool fromLandings = false) {
         SkRuntimeShaderBuilder builder(mOverdriveEffect);
         builder.child("current") = currentShader;
         builder.child("previous") = previousShader;
@@ -1660,7 +1680,9 @@ void SkiaRenderEngine::drawOverdriveInternal(
         builder.uniform("patCol2") = SkV3{pb[2][0], pb[2][1], pb[2][2]};
         builder.uniform("patCol3") = SkV3{pb[3][0], pb[3][1], pb[3][2]};
         builder.uniform("patLine") = settings.patternOutline ? 1.0f : 0.0f;
-        builder.uniform("gainOn") = gainOn ? 1.0f : 0.0f;
+        builder.uniform("gainOn") = static_cast<float>(gain);
+        builder.uniform("trackOn") = fromLandings ? 1.0f : 0.0f;
+        builder.uniform("landTrust") = settings.track > 0.0f ? settings.track : 1.0f;
         builder.uniform("patOn") = settings.pattern ? (settings.patternSwap ? 2.0f : 1.0f) : 0.0f;
         builder.uniform("patBg") = SkV3{settings.patternColor[0], settings.patternColor[1],
                                         settings.patternColor[2]};
@@ -1689,16 +1711,42 @@ void SkiaRenderEngine::drawOverdriveInternal(
             resultPromise->set_value(base::unexpected(BAD_VALUE));
             return;
         }
+        // Tracking: corrected from where the panel has got to (the landings of the frame before)
+        // when there is such a picture, else from the previous frame as always.
+        sk_sp<SkShader> wasShader =
+                previousImage->makeRawShader(SkTileMode::kClamp, SkTileMode::kClamp, nearest);
+        bool fromLandings = false;
+        if (settings.correct && settings.track > 0.0f && settings.landingIn) {
+            auto inRef = getOrCreateBackendTexture(settings.landingIn->getBuffer(), false);
+            sk_sp<SkImage> inImage = inRef->makeImage(kSpace, kPremul_SkAlphaType, grContext);
+            if (inImage) {
+                wasShader = inImage->makeRawShader(SkTileMode::kClamp, SkTileMode::kClamp, nearest);
+                fromLandings = true;
+            }
+        }
         outputSurface->getCanvas()->drawPaint(
-                pass(previousImage->makeRawShader(SkTileMode::kClamp, SkTileMode::kClamp, nearest),
-                     settings.correct, settings.headLow, settings.span));
+                pass(wasShader, settings.correct ? 1 : 0, settings.headLow, settings.span, fromLandings));
         // Submit the correction before `previous` is overwritten below: the two surfaces wrap
         // separate objects, so Skia cannot see that the copy must wait for this read.
         skgpu::ganesh::Flush(outputSurface);
+        // Where this frame leaves the panel, for the next one (the picture's own levels when
+        // nothing came before it). Another buffer than the landings read above.
+        if (settings.track > 0.0f && settings.landingOut &&
+            settings.landingOut != settings.landingIn &&
+            overdriveRenderable(settings.landingOut->getBuffer())) {
+            auto outRef = getOrCreateBackendTexture(settings.landingOut->getBuffer(), true);
+            sk_sp<SkSurface> landSurface = outRef->getOrCreateSurface(kSpace, grContext);
+            if (landSurface) {
+                landSurface->getCanvas()->drawPaint(pass(wasShader, settings.correct ? 2 : 0,
+                                                         settings.headLow, settings.span,
+                                                         fromLandings));
+                skgpu::ganesh::Flush(landSurface);
+            }
+        }
     }
 
     // Keep the uncorrected picture (the app's frame, or the pattern) for the next call.
-    previousSurface->getCanvas()->drawPaint(pass(currentShader, false, 0.0f, 1.0f));
+    previousSurface->getCanvas()->drawPaint(pass(currentShader, 0, 0.0f, 1.0f));
     skgpu::ganesh::Flush(previousSurface);
 
     resultPromise->set_value(sp<Fence>::make(flushAndSubmit(grContext)));

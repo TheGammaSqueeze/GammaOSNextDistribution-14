@@ -59,6 +59,7 @@ struct ANativeWindowBuffer;
 namespace android {
 
 namespace renderengine {
+class ExternalTexture;
 // GammaOS LCD overdrive (the KPA rule) for RenderEngine::drawOverdrive. Per channel, c the new
 // level and p the uncorrected previous one (0..1), d = c - p: |d| <= thr passes; otherwise
 // k = d > 0 ? up(p) : kdn and out = clamp(c + clamp(k * d, -capdn, capup)), with up(p) running
@@ -74,6 +75,15 @@ struct OverdriveSettings {
     float headLow = 0.0f, span = 1.0f;
     float targetUp = 0.0f, targetDown = 0.0f;
     bool correct = false;     // false: no correction (the output is the source as it is)
+    // Tracking (persist.gammaos.overdrive.track): the rule takes the panel to have arrived at the
+    // previous picture, which a step it had to cut short (the push ran into black, white or a
+    // cap) has not. The rule sends c + k (c - p), which says the panel makes 1 / (1 + k) of the
+    // way to what it is sent in a refresh; `landingOut`, when given, receives where that leaves
+    // every pixel after this frame (levels as the panel is sent them), and `landingIn`, when
+    // given, is that picture from the frame before: the frame is then corrected from it in
+    // place of `previous`. `track` is the trust in that share (1: as the rule says).
+    float track = 0.0f;
+    std::shared_ptr<ExternalTexture> landingIn, landingOut;
     // The four box motion test pattern in place of `current` (sys.gammaos.overdrive.pattern):
     // a field of patternColor, and with patternMoving the four boxes at patternLeft, side
     // patternSide, gap patternGap (pixels of the buffer, y down). patternSwap: the layout is in

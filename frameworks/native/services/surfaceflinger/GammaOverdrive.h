@@ -39,6 +39,10 @@
 //    (uncorrected) buffer, so the last picture on the panel is never an over-driven one.
 //  - The previous frame is a copy of the app's uncorrected buffer, kept per layer and dropped
 //    with the layer or when it stops qualifying.
+//  - Tracking (persist.gammaos.overdrive.track = 1, sys.gammaos.overdrive.track for a test):
+//    a frame that follows a corrected one at once is corrected from where the panel has got to
+//    by the rule's own account, not from the previous picture, so a step the rule had to cut
+//    short goes on being driven by the frames that follow.
 //
 // Live, not persisted: sys.gammaos.overdrive.od =
 // KUPHI,KUPLO,GAM,KDN,THR,CAPUP,CAPDN[,HEADHI[,HEADLO[,UPDST,DNDST]]]
@@ -129,6 +133,13 @@ private:
         int32_t format = 0;
         std::shared_ptr<renderengine::ExternalTexture> previous;
         bool previousValid = false;
+        // Tracking: where the panel's pixels are after the last corrected frame by the rule's
+        // own account (renderengine::OverdriveSettings), two buffers written in turn. Valid
+        // from one new frame to the next; a follow-up (the picture as it is) ends it, the panel
+        // is taken to have arrived then.
+        std::shared_ptr<renderengine::ExternalTexture> landing[2];
+        int landingNow = 0;
+        bool landingValid = false;
         OutSlot pool[kPoolSize];
         int shownSlot = -1;          // pool slot composed in the last frame, -1 = app buffer
         int replacedSlot = -1;       // slot that left the screen this frame, needs its fence
@@ -162,6 +173,7 @@ private:
     int mStrobePanels = 0;          // the roles whose backlight strobes now (the vendor's BFI)
     int mConfPanels = -1;           // the vendor file's "panels =" line
     int mPanels = 1;                // the roles corrected now
+    float mTrack = 0.0f;            // tracking: 0 off, else the trust in the rule's account (1)
     bool mOverride = false;         // sys.gammaos.overdrive.od
     Knobs mOverrideKnobs;
     Pattern mPattern;
