@@ -16,6 +16,7 @@
 
 package com.android.server.locksettings;
 
+import android.os.SystemProperties;
 import android.security.AndroidKeyStoreMaintenance;
 import android.security.keystore.KeyProperties;
 import android.security.keystore.KeyProtection;
@@ -205,30 +206,26 @@ class SyntheticPasswordCrypto {
             keyGenerator.init(AES_GCM_KEY_SIZE * 8, new SecureRandom());
             SecretKey protectorKey = keyGenerator.generateKey();
             final KeyStore keyStore = getKeyStore();
-            KeyProtection.Builder builder = new KeyProtection.Builder(KeyProperties.PURPOSE_DECRYPT)
-                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                    .setCriticalToDeviceEncryption(true);
-            if (sid != 0 && !isSoftwareKeymaster()) {
-                builder.setUserAuthenticationRequired(true)
-                        .setBoundToSpecificSecureUserId(sid)
-                        .setUserAuthenticationValidityDurationSeconds(USER_AUTHENTICATION_VALIDITY);
-            }
-            final KeyProtection protNonRollbackResistant = builder.build();
-            builder.setRollbackResistant(true);
-            final KeyProtection protRollbackResistant = builder.build();
-            final KeyStore.SecretKeyEntry entry = new KeyStore.SecretKeyEntry(protectorKey);
-            try {
-                keyStore.setEntry(protectorKeyAlias, entry, protRollbackResistant);
-                Slog.i(TAG, "Using rollback-resistant key");
-            } catch (KeyStoreException e) {
-                Slog.w(TAG, "Rollback-resistant keys unavailable.  Falling back to "
-                        + "non-rollback-resistant key");
-                keyStore.setEntry(protectorKeyAlias, entry, protNonRollbackResistant);
-            }
+            final boolean bound = sid != 0 && sidBindingUsable();
+            storeProtectorKey(keyStore, protectorKeyAlias, protectorKey, bound ? sid : 0);
 
             byte[] intermediate = encrypt(protectorSecret, PROTECTOR_SECRET_PERSONALIZATION, data);
-            return encrypt(protectorKey, intermediate);
+            byte[] blob = encrypt(protectorKey, intermediate);
+            if (bound && !opensWithStoredKey(keyStore, protectorKeyAlias, blob, intermediate)) {
+                // The key just stored cannot be used although Gatekeeper has this moment
+                // verified the credential (gatekeeperd verifies right after it enrols, and the
+                // other caller is an unlock in progress), so on this console the token
+                // Gatekeeper issues is not one KeyMint accepts. Left bound, the key would never
+                // open again: the right credential would pass Gatekeeper and then fail here at
+                // every unlock, and the user's storage would stay locked from the next start
+                // on. The same key is stored again without the binding; the blob is unchanged,
+                // and Gatekeeper still checks and rate limits the credential.
+                Slog.w(TAG, "Auth-bound SP protector key is not usable on this device, "
+                        + "storing it without the binding");
+                keyStore.deleteEntry(protectorKeyAlias);
+                storeProtectorKey(keyStore, protectorKeyAlias, protectorKey, 0);
+            }
+            return blob;
         } catch (CertificateException | IOException | BadPaddingException
                 | IllegalBlockSizeException
                 | KeyStoreException | NoSuchPaddingException | NoSuchAlgorithmException
@@ -237,6 +234,77 @@ class SyntheticPasswordCrypto {
             Slog.e(TAG, "Failed to create blob", e);
             throw new IllegalStateException("Failed to encrypt blob", e);
         }
+    }
+
+    /**
+     * Stores the protector key under the alias, bound to the given SID when it is not zero.
+     */
+    private static void storeProtectorKey(KeyStore keyStore, String protectorKeyAlias,
+            SecretKey protectorKey, long sid) throws KeyStoreException {
+        KeyProtection.Builder builder = new KeyProtection.Builder(KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setCriticalToDeviceEncryption(true);
+        if (sid != 0) {
+            builder.setUserAuthenticationRequired(true)
+                    .setBoundToSpecificSecureUserId(sid)
+                    .setUserAuthenticationValidityDurationSeconds(USER_AUTHENTICATION_VALIDITY);
+        }
+        final KeyProtection protNonRollbackResistant = builder.build();
+        builder.setRollbackResistant(true);
+        final KeyProtection protRollbackResistant = builder.build();
+        final KeyStore.SecretKeyEntry entry = new KeyStore.SecretKeyEntry(protectorKey);
+        try {
+            keyStore.setEntry(protectorKeyAlias, entry, protRollbackResistant);
+            Slog.i(TAG, "Using rollback-resistant key");
+        } catch (KeyStoreException e) {
+            Slog.w(TAG, "Rollback-resistant keys unavailable.  Falling back to "
+                    + "non-rollback-resistant key");
+            keyStore.setEntry(protectorKeyAlias, entry, protNonRollbackResistant);
+        }
+    }
+
+    /**
+     * Whether the key now stored under the alias opens the blob made with it. Tried twice, so
+     * that a passing fault of the keystore service does not cost a sound console its binding.
+     * Any failure that stays counts as no, whatever its kind: KeyMint implementations do not
+     * agree on the error for a token they refuse, and a key taken for usable by mistake locks
+     * the user out for good, while one stored unbound by mistake is still guarded by Gatekeeper.
+     * The failure is logged in full, so a binding that was dropped can be explained afterwards.
+     */
+    private static boolean opensWithStoredKey(KeyStore keyStore, String protectorKeyAlias,
+            byte[] blob, byte[] expected) {
+        for (int attempt = 1; attempt <= 2; attempt++) {
+            try {
+                SecretKey stored = (SecretKey) keyStore.getKey(protectorKeyAlias, null);
+                if (stored != null && Arrays.equals(decrypt(stored, blob), expected)) return true;
+                Slog.w(TAG, "The stored SP protector key gave back other data (attempt "
+                        + attempt + ")");
+            } catch (Exception e) {
+                Slog.w(TAG, "The stored SP protector key did not open its blob (attempt "
+                        + attempt + ")", e);
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether a protector key may be bound to the user's secure id at all. A bound key opens only
+     * with an auth token that KeyMint accepts, and KeyMint accepts a token only from a Gatekeeper
+     * that shares its secret. A software KeyMint has no such tokens, and a vendor that pairs a
+     * software Gatekeeper with a hardware KeyMint says so in ro.vendor.gatekeeper.software: its
+     * Gatekeeper takes no part in the shared secret, so its tokens are never accepted.
+     * This is the short way only. The property is a vendor one, which the system server may not
+     * be allowed to read (it then reads as unset), and a vendor need not set it: what decides in
+     * every case is createBlob trying the key it stored.
+     */
+    private static boolean sidBindingUsable() {
+        if (isSoftwareKeymaster()) return false;
+        if (SystemProperties.getBoolean("ro.vendor.gatekeeper.software", false)) {
+            Slog.i(TAG, "Software Gatekeeper beside a hardware KeyMint, skipping auth-bound SP key");
+            return false;
+        }
+        return true;
     }
 
     private static volatile Boolean sSoftwareKeymasterCached = null;
