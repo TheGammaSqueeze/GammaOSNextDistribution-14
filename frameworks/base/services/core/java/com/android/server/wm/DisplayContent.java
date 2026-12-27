@@ -1302,6 +1302,7 @@ class DisplayContent extends RootDisplayArea implements WindowManagerPolicy.Disp
                 R.bool.config_defaultInTouchMode);
         mWmService.mInputManager.setInTouchMode(mInTouchMode, mWmService.MY_PID, mWmService.MY_UID,
                 /* hasPermission= */ true, mDisplayId);
+        mWmService.mGammaPresentations.onDisplayAdded(mDisplayId);
     }
 
     private void beginHoldScreenUpdate() {

@@ -867,6 +867,9 @@ public class WindowManagerService extends IWindowManager.Stub
     volatile float mMaximumObscuringOpacityForTouch =
             InputSettings.DEFAULT_MAXIMUM_OBSCURING_OPACITY_FOR_TOUCH;
 
+    // GammaOS: what dual screen apps present on the second panel.
+    final GammaPresentations mGammaPresentations = new GammaPresentations(this);
+
     @VisibleForTesting
     final WindowContextListenerController mWindowContextListenerController =
             new WindowContextListenerController();
@@ -1868,7 +1871,7 @@ public class WindowManagerService extends IWindowManager.Stub
             win.mSession.onWindowAdded(win);
             mWindowMap.put(client.asBinder(), win);
             win.initAppOpsState();
-            gammaPresentationWindowChanged(win, true);
+            mGammaPresentations.onWindowAdded(win);
 
             final boolean suspended = mPmInternal.isPackageSuspended(win.getOwningPackage(),
                     UserHandle.getUserId(win.getOwningUid()));
@@ -2121,98 +2124,22 @@ public class WindowManagerService extends IWindowManager.Stub
      * figure-out a good way to have all parents of a WindowState doing the same thing without
      * forgetting to add the wiring when a new parent of WindowState is added.
      */
-    // GammaOS: which app presents on a secondary display. A dual screen app (drastic, seedless
-    // DS, ...) puts a Presentation window on the bottom panel over the resting home activity,
-    // which stays resumed underneath and cannot tell: its idle timer dimmed the panel's
-    // backlight to 0 in the middle of a game. Published as sys.gammaos.presentation.<displayId>
-    // = owning package (empty when none) for the secondary home and the mode button.
-    private final SparseArray<java.util.ArrayList<WindowState>> mGammaPresentations =
-            new SparseArray<>();
-
-    private void gammaPresentationWindowChanged(WindowState win, boolean added) {
-        if (win.mAttrs.type != TYPE_PRESENTATION && win.mAttrs.type != TYPE_PRIVATE_PRESENTATION) {
-            return;
-        }
-        final int displayId = win.getDisplayId();
-        if (displayId == DEFAULT_DISPLAY) return;
-        java.util.ArrayList<WindowState> list = mGammaPresentations.get(displayId);
-        if (list == null) {
-            list = new java.util.ArrayList<>();
-            mGammaPresentations.put(displayId, list);
-        }
-        if (added) {
-            list.add(win);
-            // The owning app may already be in the background when it adds the window.
-            final WindowProcessController wpc =
-                    mAtmService.mProcessMap.getProcess(win.getPid());
-            if (wpc != null && !wpc.hasVisibleActivities()) {
-                win.setGammaPresentationHidden(true);
-            }
-        } else {
-            list.remove(win);
-        }
-        gammaPublishPresentation(displayId);
-    }
-
-    /** The top presentation on the display that is not hidden, as a property for the home. */
-    private void gammaPublishPresentation(int displayId) {
-        final java.util.ArrayList<WindowState> list = mGammaPresentations.get(displayId);
-        String pkg = "";
-        if (list != null) {
-            for (int i = list.size() - 1; i >= 0; i--) {
-                final WindowState w = list.get(i);
-                if (!w.isGammaPresentationHidden()) {
-                    pkg = w.getOwningPackage();
-                    break;
-                }
-            }
-        }
-        final String prop = "sys.gammaos.presentation." + displayId;
-        if (!pkg.equals(SystemProperties.get(prop, ""))) {
-            SystemProperties.set(prop, pkg);
-            Slog.i(TAG, "GammaOS: presentation on display " + displayId + ": "
-                    + (pkg.isEmpty() ? "none" : pkg));
-        }
-    }
-
-    /**
-     * GammaOS: a process lost or regained its visible activities (WindowProcessController).
-     * Its presentations on secondary displays follow: hidden while the app is in the
-     * background (a dual screen emulator otherwise leaves its last frame on the bottom panel
-     * until it is force stopped), shown again when it comes back.
-     */
-    private void gammaPresentationsFollowProcess(int uid, boolean visible) {
-        for (int d = 0; d < mGammaPresentations.size(); d++) {
-            final java.util.ArrayList<WindowState> list = mGammaPresentations.valueAt(d);
-            boolean changed = false;
-            for (int i = list.size() - 1; i >= 0; i--) {
-                final WindowState w = list.get(i);
-                if (w.getOwningUid() != uid) continue;
-                if (w.isGammaPresentationHidden() == !visible) continue;
-                w.setGammaPresentationHidden(!visible);
-                changed = true;
-            }
-            if (changed) {
-                Slog.i(TAG, "GammaOS: presentations of uid " + uid + " on display "
-                        + mGammaPresentations.keyAt(d) + (visible ? " shown" : " hidden"));
-                gammaPublishPresentation(mGammaPresentations.keyAt(d));
-                mWindowsChanged = true;
-                requestTraversal();
-            }
-        }
-    }
-
     void postWindowRemoveCleanupLocked(WindowState win) {
         ProtoLog.v(WM_DEBUG_ADD_REMOVE, "postWindowRemoveCleanupLocked: %s", win);
         mWindowMap.remove(win.mClient.asBinder());
-        gammaPresentationWindowChanged(win, false);
+        mGammaPresentations.onWindowRemoved(win);
 
         final DisplayContent dc = win.getDisplayContent();
         dc.getDisplayRotation().markForSeamlessRotation(win, false /* seamlesslyRotated */);
 
         win.resetAppOpsState();
 
-        if (dc.mCurrentFocus == null) {
+        // GammaOS: the home of a second panel takes no focus, so that display can go without one
+        // for good, and these lists are only emptied when a focus appears. A window that came
+        // and went in the meantime leaves no trace there, or an app that keeps opening and
+        // closing one would pile dead windows up.
+        if (dc.mCurrentFocus == null
+                && (dc.isDefaultDisplay || !dc.mWinAddedSinceNullFocus.remove(win))) {
             dc.mWinRemovedSinceNullFocus.add(win);
         }
         mEmbeddedWindowController.onWindowRemoved(win);
@@ -2554,6 +2481,10 @@ public class WindowManagerService extends IWindowManager.Stub
                             && viewVisibility == View.VISIBLE;
             boolean imMayMove = (flagChanges & (FLAG_ALT_FOCUSABLE_IM | FLAG_NOT_FOCUSABLE)) != 0
                     || becameVisible;
+            if (win.mViewVisibility != viewVisibility) {
+                mGammaPresentations.onWindowChanged(win);
+            }
+
             boolean focusMayChange = win.mViewVisibility != viewVisibility
                     || ((flagChanges & FLAG_NOT_FOCUSABLE) != 0)
                     || (!win.mRelayoutCalled);
@@ -2911,6 +2842,7 @@ public class WindowManagerService extends IWindowManager.Stub
                     }
                     win.setDisplayLayoutNeeded();
                     mWindowPlacerLocked.requestTraversal();
+                    mGammaPresentations.onWindowChanged(win);
                 }
             }
         } finally {
@@ -10606,7 +10538,7 @@ public class WindowManagerService extends IWindowManager.Stub
 
     void onProcessActivityVisibilityChanged(int uid, boolean visible) {
         mScreenRecordingCallbackController.onProcessActivityVisibilityChanged(uid, visible);
-        gammaPresentationsFollowProcess(uid, visible);
+        mGammaPresentations.onProcessVisibilityChanged();
     }
 
     /**

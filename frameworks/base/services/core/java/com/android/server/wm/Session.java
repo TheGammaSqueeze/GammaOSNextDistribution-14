@@ -227,6 +227,9 @@ class Session extends IWindowSession.Stub implements IBinder.DeathRecipient {
                     if (w.mActivityRecord != null && w.mActivityRecord.findMainWindow() == w) {
                         mService.mSnapshotController.onAppDied(w.mActivityRecord);
                     }
+                    // GammaOS: an app that died presents nothing any more, whatever its window's
+                    // exit animation still has to run (the removal comes after it)
+                    mService.mGammaPresentations.onClientDied(w);
                     w.removeIfPossible();
                 }
             } finally {

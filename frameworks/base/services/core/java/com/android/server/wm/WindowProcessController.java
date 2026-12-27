@@ -828,6 +828,12 @@ public class WindowProcessController extends ConfigurationContainer<Configuratio
         return (mActivityStateFlags & ACTIVITY_STATE_FLAG_IS_VISIBLE) != 0;
     }
 
+    /** GammaOS: visible or about to be, the state onProcessActivityVisibilityChanged reports. */
+    boolean hasAnyVisibleActivity() {
+        return (mActivityStateFlags
+                & (ACTIVITY_STATE_FLAG_IS_VISIBLE | ACTIVITY_STATE_FLAG_IS_WINDOW_VISIBLE)) != 0;
+    }
+
     boolean hasActivityInVisibleTask() {
         return (mActivityStateFlags & ACTIVITY_STATE_FLAG_HAS_ACTIVITY_IN_VISIBLE_TASK) != 0;
     }
