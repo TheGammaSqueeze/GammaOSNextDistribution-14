@@ -3616,17 +3616,20 @@ class DisplayContent extends RootDisplayArea implements WindowManagerPolicy.Disp
         return dockFrame.bottom - imeFrame.top;
     }
 
+    // GammaOS: a start went out, so its end must too, whatever the black frame insertion switch
+    // says by then: SurfaceFlinger keeps its early timing until it gets one.
+    private boolean mGammaEarlyWakeupSent;
+
     void enableHighPerfTransition(boolean enable) {
         if (!explicitRefreshRateHints()) {
-            final boolean bfiCtm =
-                    SystemProperties.getBoolean("persist.gammaos.bfi.enable", false)
-                            && "ctm".equals(SystemProperties.get("persist.gammaos.bfi.mode", "ctm"));
-            if (!bfiCtm) {
-                if (enable) {
+            if (enable) {
+                if (!GammaBfi.isColorTransformActive()) {
                     getPendingTransaction().setEarlyWakeupStart();
-                } else {
-                    getPendingTransaction().setEarlyWakeupEnd();
+                    mGammaEarlyWakeupSent = true;
                 }
+            } else if (mGammaEarlyWakeupSent) {
+                getPendingTransaction().setEarlyWakeupEnd();
+                mGammaEarlyWakeupSent = false;
             }
             return;
         }
