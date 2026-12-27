@@ -2728,6 +2728,26 @@ bool SurfaceFlinger::updateLayerSnapshots(VsyncId vsyncId, nsecs_t frameTimeNs,
     return mustComposite;
 }
 
+void SurfaceFlinger::gammaWatchNanoHandBack() {
+    if (mGammaNanoHandBackWatched) return;
+    mGammaNanoHandBackWatched = true;
+
+    constexpr nsecs_t kPollMs = 50;
+    static_cast<void>(mScheduler->scheduleDelayed(
+            [this]() FTL_FAKE_GUARD(kMainThreadContext) {
+                mGammaNanoHandBackWatched = false;
+                if (base::GetBoolProperty("sys.gammaos.nano.drm_active"s, false) &&
+                    base::GetBoolProperty("persist.gammaos.refresh.lock"s, false)) {
+                    gammaWatchNanoHandBack();
+                } else {
+                    // One commit runs the hand-back below, and the refresh lock then keeps
+                    // itself going again.
+                    scheduleCommit(FrameHint::kNone);
+                }
+            },
+            ms2ns(kPollMs)));
+}
+
 bool SurfaceFlinger::commit(PhysicalDisplayId pacesetterId,
                             const scheduler::FrameTargets& frameTargets) {
     const scheduler::FrameTarget& pacesetterFrameTarget = *frameTargets.get(pacesetterId)->get();
@@ -3050,12 +3070,22 @@ bool SurfaceFlinger::commit(PhysicalDisplayId pacesetterId,
 
     persistDisplayBrightness(mustComposite);
 
+    // GammaOS: true while a nano program draws to the panels itself through DRM.
+    const bool gammaNanoDrmOwnsDisplay =
+            base::GetBoolProperty("sys.gammaos.nano.drm_active"s, false);
+
     if (CC_UNLIKELY(gammaRefreshLockEnabled)) {
-        // Always composite/present once per scheduled frame, even if nothing changed.
-        // Then immediately schedule the next frame to keep the present loop at the pacesetter
-        // period (e.g. 120Hz) instead of falling back to "present on buffer" behavior.
-        mustComposite = true;
-        scheduleCommit(FrameHint::kActive);
+        if (gammaNanoDrmOwnsDisplay) {
+            // Nothing is presented while the panels are not ours, so there is no refresh to
+            // keep up with: only watch for the hand-back.
+            gammaWatchNanoHandBack();
+        } else {
+            // Always composite/present once per scheduled frame, even if nothing changed.
+            // Then immediately schedule the next frame to keep the present loop at the pacesetter
+            // period (e.g. 120Hz) instead of falling back to "present on buffer" behavior.
+            mustComposite = true;
+            scheduleCommit(FrameHint::kActive);
+        }
     }
 
     // GammaOS: full composition gate while NanoMenu owns the display via DRM.
@@ -3064,9 +3094,9 @@ bool SurfaceFlinger::commit(PhysicalDisplayId pacesetterId,
     // atomic flips and blanks the panel (e.g. when SystemUI pops a volume or
     // brightness HUD). Transactions still flush above so SystemUI state stays
     // fresh for when NanoMenu hands off; we only suppress the actual present
-    // pass. The property is toggled by NanoMenuDrm::drmEarlySplash / drmStop.
-    const bool gammaNanoDrmOwnsDisplay =
-            base::GetBoolProperty("sys.gammaos.nano.drm_active"s, false);
+    // pass (the early return below). The property is toggled by
+    // NanoMenuDrm::drmEarlySplash / drmStop.
+    //
     // GammaOS: while a nano process (home, drastic-nano, azahar-nano) holds DRM master, the
     // power-on requests DisplayManager sends (the follower wake retries every 500 ms) reach a
     // composer that cannot commit, so the composer keeps its display OFF while SF records ON.
@@ -3084,8 +3114,25 @@ bool SurfaceFlinger::commit(PhysicalDisplayId pacesetterId,
             const auto displayId = display->getPhysicalId();
             ALOGI("GammaOS: nano DRM session over, cycling HWC power on display %s",
                   to_string(displayId).c_str());
+            // The composer drops its vsync as it goes OFF and does not bring it back with ON.
+            // Take the scheduler through the steps of a real power cycle (setPowerModeInternal),
+            // or it goes on believing vsync is enabled, never asks for it again, and frames are
+            // timed on a model nothing corrects until the display is next switched off.
+            const bool scheduled = mScheduler->getVsyncSchedule(displayId) != nullptr;
+            if (scheduled) {
+                constexpr bool kDisallow = true;
+                mScheduler->disableHardwareVsync(displayId, kDisallow);
+                requestHardwareVsync(displayId, false);
+            }
+
             getHwComposer().setPowerMode(displayId, hal::PowerMode::OFF);
             getHwComposer().setPowerMode(displayId, hal::PowerMode::ON);
+
+            if (scheduled) {
+                constexpr bool kAllowToEnable = true;
+                const auto activeMode = display->refreshRateSelector().getActiveMode().modePtr;
+                mScheduler->resyncToHardwareVsync(displayId, kAllowToEnable, activeMode.get());
+            }
         }
         mVisibleRegionsDirty = true;
         mustComposite = true;

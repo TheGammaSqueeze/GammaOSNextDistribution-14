@@ -238,6 +238,10 @@ public:
     // GammaOS: sys.gammaos.nano.drm_active as seen at the previous commit. Starts true so the
     // first commit after SF starts also re-asserts the HWC power state (see commit()).
     bool mGammaNanoDrmWasActive = true;
+    // GammaOS: with the refresh lock on, looks for the end of a nano DRM session a few times a
+    // second instead of committing at every refresh while the panels belong to the nano program.
+    void gammaWatchNanoHandBack() REQUIRES(kMainThreadContext);
+    bool mGammaNanoHandBackWatched = false;
 
     // The offset in nanoseconds to use when VsyncController timestamps present fence
     // signaling time.
