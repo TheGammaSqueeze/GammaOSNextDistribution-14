@@ -319,6 +319,8 @@
     <string name="gammaos_toolbox_category_power_description">पावर व्यवस्थापन, फ्यान नियन्त्रण, र प्रक्रिया सीमित। यसले ब्याट्री जीवन, थर्मल व्यवहार, र प्रणाली प्रतिक्रियाशीलतालाई असर गर्छ।</string>
     <string name="gammaos_toolbox_fan_mode_title">फ्यान मोड</string>
     <string name="gammaos_toolbox_fan_mode_summary">सक्रिय कूलिङ भएका उपकरणहरूको लागि फ्यान नियन्त्रण प्रोफाइल। उपकरण-विशिष्ट मानहरू।</string>
+    <string name="gammaos_toolbox_battery_led_title">ब्याट्री LED</string>
+    <string name="gammaos_toolbox_battery_led_summary">कन्सोल चार्ज हुँदा ब्याट्री LED बल्छ। अफ गर्दा यो सधैँ निभेको रहन्छ।</string>
     <string name="gammaos_toolbox_ultra_low_power_title">अल्ट्रा लो पावर मोड</string>
     <string name="gammaos_toolbox_ultra_low_power_summary">गहिरो निद्रा / अल्ट्रा-लो-पावर बचत मोड सक्षम गर्नुहोस्। पृष्ठभूमि एपहरूलाई आक्रामक रूपमा फ्रिज गर्छ।</string>
     <string name="gammaos_toolbox_ultra_low_power_exclude_title">लो पावर फ्रिज बहिष्करणहरू</string>

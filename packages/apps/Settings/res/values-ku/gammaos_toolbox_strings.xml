@@ -319,6 +319,8 @@
     <string name="gammaos_toolbox_category_power_description">Rêvebiriya hêzê, kontrola fanê, û sînorkirina pêvajoyan. Ev bandor li emrê bateriyê, tevgera germê, û bersivdayîna pergalê dike.</string>
     <string name="gammaos_toolbox_fan_mode_title">Moda fanê</string>
     <string name="gammaos_toolbox_fan_mode_summary">Profîla kontrola fanê ji bo amûrên ku sarkirina çalak hene. Nirxên taybet ên amûrê.</string>
+    <string name="gammaos_toolbox_battery_led_title">LEDa bataryayê</string>
+    <string name="gammaos_toolbox_battery_led_summary">Dema konsol tê şarjkirin LEDa bataryayê pêdixe. Dema girtî be, ew her tim vemirî dimîne.</string>
     <string name="gammaos_toolbox_ultra_low_power_title">Moda hêza herî nizm</string>
     <string name="gammaos_toolbox_ultra_low_power_summary">Xewê kûr / moda teserûfa hêzê ya herî nizm çalak bike. Bernameyên paşîn bi tundî dicemidîne.</string>
     <string name="gammaos_toolbox_ultra_low_power_exclude_title">Derxistinên cemidandina hêza nizm</string>

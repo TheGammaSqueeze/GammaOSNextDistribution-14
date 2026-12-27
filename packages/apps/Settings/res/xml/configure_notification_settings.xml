@@ -199,6 +199,7 @@
         <lineageos.preference.LineagePartsPreference
             android:key="notification_lights"
             settings:requiresConfig="@*android:bool/config_intrusiveNotificationLed"
+            settings:requiresProperty="!ro.gammaos.status_led_owned"
             settings:replacesKey="notification_pulse" />
     </PreferenceCategory>
 </PreferenceScreen>

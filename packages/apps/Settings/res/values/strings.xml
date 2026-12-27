@@ -13750,6 +13750,8 @@
     <string name="gammaos_toolbox_category_power_description">Power management, fan control, and process limiting. These affect battery life, thermal behavior, and system responsiveness.</string>
     <string name="gammaos_toolbox_fan_mode_title">Fan mode</string>
     <string name="gammaos_toolbox_fan_mode_summary">Fan control profile for devices with active cooling. Device-specific values.</string>
+    <string name="gammaos_toolbox_battery_led_title">Battery LED</string>
+    <string name="gammaos_toolbox_battery_led_summary">Light the battery LED while the console charges. Off keeps it dark at all times.</string>
     <string name="gammaos_toolbox_ultra_low_power_title">Ultra low power mode</string>
     <string name="gammaos_toolbox_ultra_low_power_summary">Enable deep sleep / ultra-low-power saving mode. Aggressively freezes background apps.</string>
     <string name="gammaos_toolbox_ultra_low_power_exclude_title">Low power freeze exclusions</string>

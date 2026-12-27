@@ -319,6 +319,8 @@
     <string name="gammaos_toolbox_category_power_description">إدارة الطاقة والتحكم بالمروحة وتحديد العمليات. تؤثر على عمر البطارية والسلوك الحراري واستجابة النظام.</string>
     <string name="gammaos_toolbox_fan_mode_title">وضع المروحة</string>
     <string name="gammaos_toolbox_fan_mode_summary">ملف تعريف التحكم بالمروحة للأجهزة ذات التبريد النشط. قيم خاصة بالجهاز.</string>
+    <string name="gammaos_toolbox_battery_led_title">ضوء البطارية</string>
+    <string name="gammaos_toolbox_battery_led_summary">يضيء ضوء البطارية أثناء شحن الجهاز. الإيقاف يبقيه مطفأ دائمًا.</string>
     <string name="gammaos_toolbox_ultra_low_power_title">وضع الطاقة المنخفضة جدًا</string>
     <string name="gammaos_toolbox_ultra_low_power_summary">تفعيل وضع السكون العميق / توفير الطاقة المنخفضة جدًا. يجمّد تطبيقات الخلفية بشكل صارم.</string>
     <string name="gammaos_toolbox_ultra_low_power_exclude_title">استثناءات تجميد الطاقة المنخفضة</string>

@@ -319,6 +319,8 @@
     <string name="gammaos_toolbox_category_power_description">Energiagazd\u00e1lkod\u00e1s, ventil\u00e1torvez\u00e9rl\u00e9s \u00e9s folyamatkorl\u00e1toz\u00e1s. Befoly\u00e1solj\u00e1k az akkumul\u00e1tor \u00e9lettartam\u00e1t, a h\u0151viselked\u00e9st \u00e9s a rendszer reag\u00e1l\u00e1si k\u00e9pess\u00e9g\u00e9t.</string>
     <string name="gammaos_toolbox_fan_mode_title">Ventil\u00e1tor m\u00f3d</string>
     <string name="gammaos_toolbox_fan_mode_summary">Ventil\u00e1torvez\u00e9rl\u00e9si profil akt\u00edv h\u0171t\u00e9ssel rendelkez\u0151 eszk\u00f6z\u00f6kh\u00f6z. Eszk\u00f6zspecifikus \u00e9rt\u00e9kek.</string>
+    <string name="gammaos_toolbox_battery_led_title">Akkumulátor LED</string>
+    <string name="gammaos_toolbox_battery_led_summary">Az akkumulátor LED világít, amíg a konzol töltődik. Kikapcsolva mindig sötét marad.</string>
     <string name="gammaos_toolbox_ultra_low_power_title">Ultra alacsony energiam\u00f3d</string>
     <string name="gammaos_toolbox_ultra_low_power_summary">M\u00e9ly alv\u00e1s / ultra alacsony energiatakar\u00e9koss\u00e1gi m\u00f3d enged\u00e9lyez\u00e9se. Agressz\u00edven fagyasztja a h\u00e1tt\u00e9ralkalmaz\u00e1sokat.</string>
     <string name="gammaos_toolbox_ultra_low_power_exclude_title">Alacsony energi\u00e1j\u00fa fagyaszt\u00e1si kiv\u00e9telek</string>

@@ -272,4 +272,6 @@
     <string name="gammaos_toolbox_taskbar_phone_summary">Замените стandardну 3-тasterаску навigациону траку traком задataka са ikonсом Свe аplikациje. Примenjуje сe у реalном wrемenу.</string>
     <string name="gammaos_toolbox_disclaimer">Ово су дубока системска подешавања. GammaOS приказује сваку опцију коју садржи основни ROM, а исти ROM ради на многим уређајима, па се свака опција не односи на ваш. Не очекујте да функција попут BFI ради ако ваш екран заправо није 120 Hz, и не очекујте чуда. Промена погрешног подешавања може веома озбиљно да поквари систем. Ова подешавања користите на сопствену одговорност: подршка се не пружа и не прихвата се ниједна пријава грешке за проблеме које изазову.</string>
     <string name="gammaos_toolbox_disclaimer_accept">Разумем</string>
+    <string name="gammaos_toolbox_battery_led_title">ЛЕД батерије</string>
+    <string name="gammaos_toolbox_battery_led_summary">ЛЕД батерије светли док се конзола пуни. Када је искључено, увек остаје угашен.</string>
 </resources>

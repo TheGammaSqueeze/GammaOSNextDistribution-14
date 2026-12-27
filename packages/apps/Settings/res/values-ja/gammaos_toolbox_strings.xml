@@ -346,6 +346,8 @@
     <string name="gammaos_toolbox_category_power_description">電源管理、ファン制御、プロセス制限。バッテリー寿命、熱挙動、システムの応答性に影響します。</string>
     <string name="gammaos_toolbox_fan_mode_title">ファンモード</string>
     <string name="gammaos_toolbox_fan_mode_summary">アクティブ冷却搭載デバイスのファン制御プロファイル。デバイス固有の値です。</string>
+    <string name="gammaos_toolbox_battery_led_title">バッテリー LED</string>
+    <string name="gammaos_toolbox_battery_led_summary">本体の充電中にバッテリー LED を点灯します。オフにすると常に消灯します。</string>
     <string name="gammaos_toolbox_ultra_low_power_title">超低電力モード</string>
     <string name="gammaos_toolbox_ultra_low_power_summary">ディープスリープ/超低電力省エネモードを有効にします。バックグラウンドアプリを積極的にフリーズします。</string>
     <string name="gammaos_toolbox_ultra_low_power_exclude_title">低電力フリーズ除外</string>

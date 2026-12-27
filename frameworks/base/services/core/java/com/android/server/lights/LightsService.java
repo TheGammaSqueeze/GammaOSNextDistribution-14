@@ -62,7 +62,8 @@ import vendor.samsung.hardware.light.ISehLights;
 public class LightsService extends SystemService {
     static final String TAG = "LightsService";
 
-    // GammaOS: the vendor drives the battery / notification LED itself (see setLightUnchecked).
+    // GammaOS: the vendor drives the status LED itself, and that LED is all its lights HAL has
+    // (see setLightUnchecked).
     private static final boolean VENDOR_OWNS_STATUS_LED =
             SystemProperties.getBoolean("ro.vendor.gammaos.status_led_owned", false);
     static final boolean DEBUG = false;
@@ -485,9 +486,10 @@ public class LightsService extends SystemService {
         private void setLightUnchecked(int color, int mode, int onMS, int offMS,
                 int brightnessMode) {
             // GammaOS: a vendor that drives its status LED itself (lit only while a charger is
-            // connected) sets ro.vendor.gammaos.status_led_owned. The battery, notification and
-            // attention lights then never reach the HAL, so nothing in the framework relights
-            // the LED for the battery level, a notification or an app.
+            // connected) sets ro.vendor.gammaos.status_led_owned. No system light but the panel
+            // backlight then reaches the HAL: these HALs offer every light type and put each of
+            // them on that one LED, so the button light, which the power manager turns on at every
+            // press and touch, would flash it at full brightness as much as a notification does.
             if (isVendorOwnedStatusLight()) {
                 return;
             }
@@ -526,11 +528,8 @@ public class LightsService extends SystemService {
         }
 
         private boolean isVendorOwnedStatusLight() {
-            if (!VENDOR_OWNS_STATUS_LED) return false;
-            final int type = mHwLight.type;
-            return type == LightsManager.LIGHT_ID_BATTERY
-                    || type == LightsManager.LIGHT_ID_NOTIFICATIONS
-                    || type == LightsManager.LIGHT_ID_ATTENTION;
+            return VENDOR_OWNS_STATUS_LED && isSystemLight()
+                    && mHwLight.type != LightsManager.LIGHT_ID_BACKLIGHT;
         }
 
         private boolean shouldBeInLowPersistenceMode() {

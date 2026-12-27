@@ -319,6 +319,8 @@
     <string name="gammaos_toolbox_category_power_description">Quvvat boshqaruvi, ventilyator boshqaruvi va jarayon chegaralash. Bular batareya muddati, issiqlik xatti-harakati va tizim javob berish tezligiga ta\u02bbsir qiladi.</string>
     <string name="gammaos_toolbox_fan_mode_title">Ventilyator rejimi</string>
     <string name="gammaos_toolbox_fan_mode_summary">Aktiv sovutishga ega qurilmalar uchun ventilyator boshqaruv profili. Qurilmaga xos qiymatlar.</string>
+    <string name="gammaos_toolbox_battery_led_title">Batareya LED chirogʻi</string>
+    <string name="gammaos_toolbox_battery_led_summary">Konsol quvvatlanayotganda batareya LED chirogʻi yonadi. Oʻchirilsa, u doim oʻchiq turadi.</string>
     <string name="gammaos_toolbox_ultra_low_power_title">O\u02bbta past quvvat rejimi</string>
     <string name="gammaos_toolbox_ultra_low_power_summary">Chuqur uyqu / o\u02bbta past quvvat tejash rejimini yoqish. Fon ilovalarini aggressiv muzlatadi.</string>
     <string name="gammaos_toolbox_ultra_low_power_exclude_title">Past quvvat muzlatish istisnoalari</string>

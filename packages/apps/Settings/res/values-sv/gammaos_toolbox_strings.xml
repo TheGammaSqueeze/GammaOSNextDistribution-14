@@ -319,6 +319,8 @@
     <string name="gammaos_toolbox_category_power_description">Strömhantering, fläktstyrning och processbegränsning. Dessa påverkar batteritid, termiskt beteende och systemresponsivitet.</string>
     <string name="gammaos_toolbox_fan_mode_title">Fläktläge</string>
     <string name="gammaos_toolbox_fan_mode_summary">Fläktstyrningsprofil för enheter med aktiv kylning. Enhetsspecifika värden.</string>
+    <string name="gammaos_toolbox_battery_led_title">Batteri-LED</string>
+    <string name="gammaos_toolbox_battery_led_summary">Batteriets LED lyser medan konsolen laddas. Av håller den alltid släckt.</string>
     <string name="gammaos_toolbox_ultra_low_power_title">Ultra-lågenergiläge</string>
     <string name="gammaos_toolbox_ultra_low_power_summary">Aktivera djupsömn/ultra-lågenergisparläge. Fryser aggressivt bakgrundsappar.</string>
     <string name="gammaos_toolbox_ultra_low_power_exclude_title">Lågenergifrysningsundantag</string>

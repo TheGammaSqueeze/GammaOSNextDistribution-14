@@ -319,6 +319,8 @@
     <string name="gammaos_toolbox_category_power_description">බල කළමනාකරණය, පංකා පාලනය සහ ක්‍රියාවලි සීමා කිරීම. මේවා බැටරි ආයු කාලය, තාප හැසිරීම සහ පද්ධති ප්‍රතිචාර දැක්වීමට බලපායි.</string>
     <string name="gammaos_toolbox_fan_mode_title">පංකා ප්‍රකාරය</string>
     <string name="gammaos_toolbox_fan_mode_summary">ක්‍රියාකාරී සිසිලනය ඇති උපාංග සඳහා පංකා පාලන පැතිකඩ. උපාංග-විශේෂිත අගයන්.</string>
+    <string name="gammaos_toolbox_battery_led_title">බැටරි LED</string>
+    <string name="gammaos_toolbox_battery_led_summary">කොන්සෝලය ආරෝපණය වන විට බැටරි LED දැල්වේ. ක්‍රියාවිරහිත කළ විට එය සැමවිටම නිවී පවතී.</string>
     <string name="gammaos_toolbox_ultra_low_power_title">අති අඩු බල ප්‍රකාරය</string>
     <string name="gammaos_toolbox_ultra_low_power_summary">ගැඹුරු නිද්‍රාව / අති-අඩු-බල ඉතිරිකිරීමේ ප්‍රකාරය සක්‍රිය කරන්න. ආක්‍රමණශීලීව පසුබිම් යෙදුම් කැටි කරයි.</string>
     <string name="gammaos_toolbox_ultra_low_power_exclude_title">අඩු බල කැටි කිරීමේ බැහැර කිරීම්</string>

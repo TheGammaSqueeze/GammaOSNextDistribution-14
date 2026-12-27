@@ -340,6 +340,8 @@
     <string name="gammaos_toolbox_category_power_description">Gestion de l\'alimentation, controle du ventilateur et limitation des processus. Affecte l\'autonomie, le comportement thermique et la reactivite du systeme.</string>
     <string name="gammaos_toolbox_fan_mode_title">Mode ventilateur</string>
     <string name="gammaos_toolbox_fan_mode_summary">Profil de controle du ventilateur pour les appareils avec refroidissement actif. Valeurs specifiques a l\'appareil.</string>
+    <string name="gammaos_toolbox_battery_led_title">LED de batterie</string>
+    <string name="gammaos_toolbox_battery_led_summary">Allume la LED de batterie pendant la charge de la console. Désactivé la laisse toujours éteinte.</string>
     <string name="gammaos_toolbox_ultra_low_power_title">Mode ultra basse consommation</string>
     <string name="gammaos_toolbox_ultra_low_power_summary">Activer le mode veille profonde / ultra basse consommation. Gele agressivement les applications en arriere-plan.</string>
     <string name="gammaos_toolbox_ultra_low_power_exclude_title">Exclusions du gel basse consommation</string>

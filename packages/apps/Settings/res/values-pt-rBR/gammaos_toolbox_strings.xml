@@ -340,6 +340,8 @@
     <string name="gammaos_toolbox_category_power_description">Gerenciamento de energia, controle de ventilador e limitação de processos. Afetam a duração da bateria, comportamento térmico e responsividade do sistema.</string>
     <string name="gammaos_toolbox_fan_mode_title">Modo do ventilador</string>
     <string name="gammaos_toolbox_fan_mode_summary">Perfil de controle de ventilador para dispositivos com resfriamento ativo. Valores específicos do dispositivo.</string>
+    <string name="gammaos_toolbox_battery_led_title">LED da bateria</string>
+    <string name="gammaos_toolbox_battery_led_summary">Acende o LED da bateria enquanto o console carrega. Desativado, ele fica sempre apagado.</string>
     <string name="gammaos_toolbox_ultra_low_power_title">Modo ultra baixo consumo</string>
     <string name="gammaos_toolbox_ultra_low_power_summary">Ativar modo de sono profundo / economia de energia ultra baixa. Congela agressivamente apps em segundo plano.</string>
     <string name="gammaos_toolbox_ultra_low_power_exclude_title">Exclusões de congelamento</string>

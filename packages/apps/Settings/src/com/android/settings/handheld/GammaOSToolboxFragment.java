@@ -317,6 +317,7 @@ public class GammaOSToolboxFragment extends SettingsPreferenceFragment {
         bindSwapSize();
         // Launch target is a two-level app -> activity picker, not a free-text field.
         bindLaunchTarget();
+        bindBatteryLed();
         applyDeviceVisibility();
     }
 
@@ -355,6 +356,7 @@ public class GammaOSToolboxFragment extends SettingsPreferenceFragment {
     @Override
     public void onResume() {
         super.onResume();
+        updateBatteryLed();
         // Every entry into the Toolbox goes through the disclaimer: these are deep settings
         // and the same ROM serves many devices. Declining leaves the page.
         if (!mDisclaimerShown) {
@@ -377,6 +379,31 @@ public class GammaOSToolboxFragment extends SettingsPreferenceFragment {
                 .create();
         dlg.setCanceledOnTouchOutside(false);
         dlg.show();
+    }
+
+    /* ------------------------------------------------------------------ */
+    /*  Battery LED: a switch over a property that holds charging / off   */
+    /* ------------------------------------------------------------------ */
+
+    private static final String BATTERY_LED_KEY = "persist.gammaos.led_mode";
+
+    private void bindBatteryLed() {
+        Preference pref = findPreference(BATTERY_LED_KEY);
+        if (pref == null) return;
+        pref.setVisible(SystemProperties.getBoolean("ro.gammaos.battery_led", false));
+        pref.setOnPreferenceChangeListener((p, newValue) -> {
+            SystemProperties.set(BATTERY_LED_KEY, (Boolean) newValue ? "charging" : "off");
+            return true;
+        });
+        updateBatteryLed();
+    }
+
+    // The home and the battery page have the same switch, so it is read again on every return.
+    private void updateBatteryLed() {
+        SwitchPreference sw = findPreference(BATTERY_LED_KEY);
+        if (sw == null) return;
+        String mode = SystemProperties.get(BATTERY_LED_KEY, "");
+        sw.setChecked(!"off".equals(mode) && !"false".equals(mode) && !"0".equals(mode));
     }
 
     /* ------------------------------------------------------------------ */
@@ -702,6 +729,7 @@ public class GammaOSToolboxFragment extends SettingsPreferenceFragment {
             String key = pref.getKey();
             if (key == null || !key.startsWith("persist.gammaos.")) continue;
             if (LAUNCH_TARGET_KEY.equals(key)) continue;   // handled by bindLaunchTarget (app/activity picker)
+            if (BATTERY_LED_KEY.equals(key)) continue;   // handled by bindBatteryLed (charging / off)
 
             if (pref instanceof SwitchPreference) {
                 bindSwitch((SwitchPreference) pref, key);

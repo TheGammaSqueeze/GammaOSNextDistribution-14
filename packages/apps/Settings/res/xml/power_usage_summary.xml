@@ -67,7 +67,8 @@
     <lineageos.preference.LineagePartsPreference
         android:key="battery_lights"
         settings:requiresConfig="@*lineageos.platform:integer/config_deviceLightCapabilities"
-        settings:requiresConfigMask="64" />
+        settings:requiresConfigMask="64"
+        settings:requiresProperty="!ro.gammaos.status_led_owned" />
 
     <SwitchPreferenceCompat
         android:key="battery_percentage"
@@ -80,6 +81,13 @@
         android:title="@string/fast_charging_title"
         android:summary="@string/fast_charging_summary"
         settings:controller="com.android.settings.fuelgauge.FastChargingPreferenceController"/>
+
+    <!-- GammaOS: consoles whose vendor drives a battery LED of its own -->
+    <SwitchPreferenceCompat
+        android:key="battery_led"
+        android:title="@string/gammaos_toolbox_battery_led_title"
+        android:summary="@string/gammaos_toolbox_battery_led_summary"
+        settings:controller="com.android.settings.fuelgauge.BatteryLedPreferenceController"/>
 
     <Preference
         android:key="battery_info"

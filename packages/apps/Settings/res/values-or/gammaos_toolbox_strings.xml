@@ -339,6 +339,8 @@
     <string name="gammaos_toolbox_category_power_description">ଶକ୍ତି ପରିଚାଳନା, ଫ୍ୟାନ ନିୟନ୍ତ୍ରଣ, ଏବଂ ପ୍ରକ୍ରିୟା ସୀମିତ। ଏଗୁଡ଼ିକ ବ୍ୟାଟେରୀ ଜୀବନ, ଥର୍ମାଲ ଆଚରଣ, ଏବଂ ସିଷ୍ଟମ ପ୍ରତିକ୍ରିୟାଶୀଳତାକୁ ପ୍ରଭାବିତ କରେ।</string>
     <string name="gammaos_toolbox_fan_mode_title">ଫ୍ୟାନ ମୋଡ</string>
     <string name="gammaos_toolbox_fan_mode_summary">ସକ୍ରିୟ କୁଲିଂ ଥିବା ଡିଭାଇସ ପାଇଁ ଫ୍ୟାନ ନିୟନ୍ତ୍ରଣ ପ୍ରୋଫାଇଲ। ଡିଭାଇସ-ନିର୍ଦ୍ଦିଷ୍ଟ ମୂଲ୍ୟ।</string>
+    <string name="gammaos_toolbox_battery_led_title">ବ୍ୟାଟେରୀ LED</string>
+    <string name="gammaos_toolbox_battery_led_summary">କନସୋଲ ଚାର୍ଜ ହେଉଥିବା ସମୟରେ ବ୍ୟାଟେରୀ LED ଜଳେ। ବନ୍ଦ କଲେ ଏହା ସର୍ବଦା ଲିଭି ରହେ।</string>
     <string name="gammaos_toolbox_ultra_low_power_title">ଅତି କମ ଶକ୍ତି ମୋଡ</string>
     <string name="gammaos_toolbox_ultra_low_power_summary">ଡୀପ ସ୍ଲିପ / ଅତି-କମ-ଶକ୍ତି ସଞ୍ଚୟ ମୋଡ ସକ୍ଷମ କରନ୍ତୁ। ଆକ୍ରମଣାତ୍ମକ ଭାବରେ ପୃଷ୍ଠଭୂମି ଆପ ଫ୍ରିଜ କରେ।</string>
     <string name="gammaos_toolbox_ultra_low_power_exclude_title">କମ ଶକ୍ତି ଫ୍ରିଜ ବାଦ</string>

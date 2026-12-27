@@ -319,6 +319,8 @@
     <string name="gammaos_toolbox_category_power_description">Orkustj\u00f3rnun, viftustj\u00f3rnun og ferlam\u00f6rkun. Hafa \u00e1hrif \u00e1 endingu rafhlö\u00f0u, hitaheg\u00f0un og viðbrögðshraða kerfisins.</string>
     <string name="gammaos_toolbox_fan_mode_title">Viftuhamur</string>
     <string name="gammaos_toolbox_fan_mode_summary">Viftustj\u00f3rnunarsnið fyrir t\u00e6ki me\u00f0 virka k\u00e6lingu. T\u00e6kjab\u00fain gildi.</string>
+    <string name="gammaos_toolbox_battery_led_title">Rafhlöðuljós</string>
+    <string name="gammaos_toolbox_battery_led_summary">Kveikir á rafhlöðuljósinu á meðan leikjatölvan hleður sig. Þegar slökkt er á þessu er ljósið alltaf slökkt.</string>
     <string name="gammaos_toolbox_ultra_low_power_title">Mj\u00f6g l\u00e1gur orkuhamur</string>
     <string name="gammaos_toolbox_ultra_low_power_summary">Virkja dj\u00fapan svefn / mj\u00f6g l\u00e1gan orkusparnaðarham. Frystir bakgrunnsforrit harkal\u00e6ga.</string>
     <string name="gammaos_toolbox_ultra_low_power_exclude_title">L\u00e1gorkufrystingundant</string>

@@ -340,6 +340,8 @@
     <string name="gammaos_toolbox_category_power_description">전원 관리, 팬 제어 및 프로세스 제한. 배터리 수명, 발열 동작 및 시스템 응답성에 영향을 줍니다.</string>
     <string name="gammaos_toolbox_fan_mode_title">팬 모드</string>
     <string name="gammaos_toolbox_fan_mode_summary">능동 냉각 기기의 팬 제어 프로파일. 기기별 값.</string>
+    <string name="gammaos_toolbox_battery_led_title">배터리 LED</string>
+    <string name="gammaos_toolbox_battery_led_summary">콘솔을 충전하는 동안 배터리 LED를 켭니다. 끄면 항상 꺼져 있습니다.</string>
     <string name="gammaos_toolbox_ultra_low_power_title">초저전력 모드</string>
     <string name="gammaos_toolbox_ultra_low_power_summary">딥 슬립/초저전력 절전 모드를 활성화합니다. 백그라운드 앱을 적극적으로 동결합니다.</string>
     <string name="gammaos_toolbox_ultra_low_power_exclude_title">저전력 동결 제외</string>

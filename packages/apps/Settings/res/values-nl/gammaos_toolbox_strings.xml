@@ -319,6 +319,8 @@
     <string name="gammaos_toolbox_category_power_description">Energiebeheer, ventilatorbesturing en procesbeperking. Deze be\u00efnvloeden batterijduur, thermisch gedrag en systeemresponsiviteit.</string>
     <string name="gammaos_toolbox_fan_mode_title">Ventilatormodus</string>
     <string name="gammaos_toolbox_fan_mode_summary">Ventilatorbesturingsprofiel voor apparaten met actieve koeling. Apparaatspecifieke waarden.</string>
+    <string name="gammaos_toolbox_battery_led_title">Batterij-led</string>
+    <string name="gammaos_toolbox_battery_led_summary">Laat de batterij-led branden terwijl de console oplaadt. Uit houdt hem altijd donker.</string>
     <string name="gammaos_toolbox_ultra_low_power_title">Ultra-energiebesparingsmodus</string>
     <string name="gammaos_toolbox_ultra_low_power_summary">Schakel diepe slaap / ultra-energiebesparingsmodus in. Bevriest achtergrondapps agressief.</string>
     <string name="gammaos_toolbox_ultra_low_power_exclude_title">Energiebesparingsbevriezing-uitzonderingen</string>

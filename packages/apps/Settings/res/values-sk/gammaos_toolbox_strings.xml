@@ -272,4 +272,6 @@
     <string name="gammaos_toolbox_taskbar_phone_summary">Nahraďte štandardný 3-tlačidlový navigačný panel panelom úloh s ikonou Všetky aplikácie. Aplikuje sa v reálnom čase. Deaktivujte pre návrat k štandardnej 3-tlačidlovej navigácii AOSP.</string>
     <string name="gammaos_toolbox_disclaimer">Toto sú hlboké systémové nastavenia. GammaOS zobrazuje každú možnosť, ktorú obsahuje podkladová ROM, a tá istá ROM beží na mnohých zariadeniach, takže nie každá možnosť platí pre to vaše. Neočakávajte, že funkcia ako BFI bude fungovať, ak váš displej v skutočnosti nemá 120 Hz, a neočakávajte zázraky. Zmena nesprávneho nastavenia môže systém veľmi vážne poškodiť. Tieto nastavenia používate na vlastné riziko: neposkytuje sa žiadna podpora a hlásenia chýb spôsobených týmito nastaveniami sa neprijímajú.</string>
     <string name="gammaos_toolbox_disclaimer_accept">Rozumiem</string>
+    <string name="gammaos_toolbox_battery_led_title">LED batérie</string>
+    <string name="gammaos_toolbox_battery_led_summary">LED batérie svieti, keď sa konzola nabíja. Pri vypnutí zostáva vždy zhasnutá.</string>
 </resources>

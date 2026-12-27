@@ -319,6 +319,8 @@
     <string name="gammaos_toolbox_category_power_description">শক্তি ব্যৱস্থাপনা, ফেন নিয়ন্ত্ৰণ, আৰু প্ৰক্ৰিয়া সীমাকৰণ। বেটাৰি জীৱন, তাপীয় আচৰণ, আৰু ছিষ্টেম প্ৰতিক্ৰিয়াশীলতাত প্ৰভাৱ পেলায়।</string>
     <string name="gammaos_toolbox_fan_mode_title">ফেন মোড</string>
     <string name="gammaos_toolbox_fan_mode_summary">সক্ৰিয় কুলিং থকা ডিভাইচৰ বাবে ফেন নিয়ন্ত্ৰণ প্ৰ\'ফাইল। ডিভাইচ-নিৰ্দিষ্ট মান।</string>
+    <string name="gammaos_toolbox_battery_led_title">বেটাৰীৰ LED</string>
+    <string name="gammaos_toolbox_battery_led_summary">কনছ\'লটো চাৰ্জ হৈ থকাৰ সময়ত বেটাৰীৰ LED জ্বলায়। অফ কৰিলে ই সদায় নুমাই থাকে।</string>
     <string name="gammaos_toolbox_ultra_low_power_title">অতি কম শক্তি মোড</string>
     <string name="gammaos_toolbox_ultra_low_power_summary">গভীৰ নিদ্ৰা / অতি-কম-শক্তি সঞ্চয় মোড সক্ৰিয় কৰক। আক্ৰমণাত্মকভাৱে পটভূমি এপ ফ্ৰীজ কৰে।</string>
     <string name="gammaos_toolbox_ultra_low_power_exclude_title">কম শক্তি ফ্ৰীজ ব্যতিক্ৰম</string>

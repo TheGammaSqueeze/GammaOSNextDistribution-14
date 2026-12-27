@@ -2,4 +2,6 @@
 <resources>
     <string name="gammaos_toolbox_disclaimer">هذه إعدادات نظام عميقة. يعرض GammaOS كل خيار يحتويه الروم الأساسي، والروم نفسه يعمل على أجهزة كثيرة، لذلك لا ينطبق كل خيار على جهازك. لا تتوقع أن تعمل ميزة مثل BFI إن لم تكن شاشتك 120 هرتز فعلاً، ولا تتوقع معجزات. تغيير الإعداد الخاطئ قد يعطل النظام بشدة. تستخدم هذه الإعدادات على مسؤوليتك: لا يُقدَّم أي دعم ولا تُقبل أي بلاغات أخطاء عن المشاكل التي تسببها.</string>
     <string name="gammaos_toolbox_disclaimer_accept">فهمت</string>
+    <string name="gammaos_toolbox_battery_led_title">ضوء البطارية</string>
+    <string name="gammaos_toolbox_battery_led_summary">يضيء ضوء البطارية أثناء شحن الجهاز. الإيقاف يبقيه مطفأ دائمًا.</string>
 </resources>

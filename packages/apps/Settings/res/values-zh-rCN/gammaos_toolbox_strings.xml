@@ -340,6 +340,8 @@
     <string name="gammaos_toolbox_category_power_description">电源管理、风扇控制和进程限制。这些设置影响电池续航、散热行为和系统响应速度。</string>
     <string name="gammaos_toolbox_fan_mode_title">风扇模式</string>
     <string name="gammaos_toolbox_fan_mode_summary">带主动散热设备的风扇控制配置文件。设备特定值。</string>
+    <string name="gammaos_toolbox_battery_led_title">电池指示灯</string>
+    <string name="gammaos_toolbox_battery_led_summary">主机充电时点亮电池指示灯。关闭后始终不亮。</string>
     <string name="gammaos_toolbox_ultra_low_power_title">超低功耗模式</string>
     <string name="gammaos_toolbox_ultra_low_power_summary">启用深度睡眠/超低功耗节能模式。积极冻结后台应用。</string>
     <string name="gammaos_toolbox_ultra_low_power_exclude_title">低功耗冻结排除</string>

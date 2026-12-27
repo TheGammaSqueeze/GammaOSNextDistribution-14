@@ -257,4 +257,6 @@
     <string name="gammaos_toolbox_taskbar_phone_summary">Ganti bilah navigasi 3 tombol standar dengan bilah tugas yang menyertakan ikon Semua Aplikasi. Diterapkan secara real time. Nonaktifkan untuk kembali ke navigasi AOSP 3 tombol standar.</string>
     <string name="gammaos_toolbox_disclaimer">Ini adalah pengaturan sistem tingkat lanjut. GammaOS menampilkan setiap opsi yang ada di ROM dasar, dan ROM yang sama berjalan di banyak perangkat, jadi tidak semua opsi berlaku untuk perangkat Anda. Jangan berharap fitur seperti BFI berfungsi jika layar Anda sebenarnya bukan 120 Hz, dan jangan berharap keajaiban. Mengubah pengaturan yang salah dapat merusak sistem dengan sangat parah. Anda menggunakan pengaturan ini atas risiko sendiri: tidak ada dukungan yang diberikan dan tidak ada laporan bug yang diterima untuk masalah yang ditimbulkannya.</string>
     <string name="gammaos_toolbox_disclaimer_accept">Saya mengerti</string>
+    <string name="gammaos_toolbox_battery_led_title">LED baterai</string>
+    <string name="gammaos_toolbox_battery_led_summary">Menyalakan LED baterai saat konsol mengisi daya. Jika nonaktif, LED selalu padam.</string>
 </resources>

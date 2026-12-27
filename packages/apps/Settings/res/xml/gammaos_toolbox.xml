@@ -1294,6 +1294,13 @@
             android:summary="@string/gammaos_toolbox_fan_mode_summary"
             android:defaultValue="" />
 
+        <!-- Only on consoles whose vendor has a battery LED to switch (ro.gammaos.battery_led) -->
+        <SwitchPreference
+            android:key="persist.gammaos.led_mode"
+            android:title="@string/gammaos_toolbox_battery_led_title"
+            android:summary="@string/gammaos_toolbox_battery_led_summary"
+            android:persistent="false" />
+
         <SwitchPreference
             android:key="persist.gammaos.ultra_low_power_saving_mode"
             android:title="@string/gammaos_toolbox_ultra_low_power_title"

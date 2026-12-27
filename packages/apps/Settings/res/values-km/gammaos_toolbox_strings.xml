@@ -319,6 +319,8 @@
     <string name="gammaos_toolbox_category_power_description">ការគ្រប់គ្រងថាមពល ការគ្រប់គ្រងកង្ហារ និងការកំណត់ដំណើរការ។ ទាំងនេះប៉ះពាល់ដល់អាយុកាលថ្ម អាកប្បកិរិយាកម្តៅ និងការឆ្លើយតបប្រព័ន្ធ។</string>
     <string name="gammaos_toolbox_fan_mode_title">របៀបកង្ហារ</string>
     <string name="gammaos_toolbox_fan_mode_summary">ទម្រង់គ្រប់គ្រងកង្ហារសម្រាប់ឧបករណ៍ដែលមានការត្រជាក់សកម្ម។ តម្លៃជាក់លាក់តាមឧបករណ៍។</string>
+    <string name="gammaos_toolbox_battery_led_title">LED ថ្ម</string>
+    <string name="gammaos_toolbox_battery_led_summary">បើក LED ថ្មពេលកុងសូលកំពុងសាកថ្ម។ ពេលបិទ វានឹងរលត់ជានិច្ច។</string>
     <string name="gammaos_toolbox_ultra_low_power_title">របៀបថាមពលទាបបំផុត</string>
     <string name="gammaos_toolbox_ultra_low_power_summary">បើកការគេងជ្រៅ / របៀបសន្សំថាមពលទាបបំផុត។ បង្កកកម្មវិធីផ្ទៃខាងក្រោយយ៉ាងខ្លាំង។</string>
     <string name="gammaos_toolbox_ultra_low_power_exclude_title">ការលើកលែងការបង្កកថាមពលទាប</string>
