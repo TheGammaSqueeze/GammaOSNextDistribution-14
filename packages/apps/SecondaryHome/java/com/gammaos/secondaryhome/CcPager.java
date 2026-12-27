@@ -5,105 +5,118 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.view.MotionEvent;
 import android.view.View;
-import android.view.ViewConfiguration;
 import android.view.ViewGroup;
-import android.view.animation.DecelerateInterpolator;
 
 /**
- * Horizontal pager for the control centre pages (dashboard, applications, screen options).
- * Like the nano CC: a big mostly-horizontal drag pages (left = next, right = previous) and the
- * page offset eases in. A child that grabs a slider calls requestDisallowInterceptTouchEvent so
- * its drag is never turned into a swipe.
+ * The pages side by side. The field stays still behind them while they slide; the page marks and
+ * an open sheet are drawn over everything. A page follows a finger that moves mostly sideways and
+ * turns over once the finger lifts past 150 units (and more sideways than up or down twice over);
+ * a tap on a mark goes to its page. A page that holds a slider or drags its grid asks the pager to
+ * keep out of the gesture (requestDisallowInterceptTouchEvent). Pages settle in 0.28 s on a
+ * smoothstep, as in the home; with Reduce Motion they jump.
  */
 final class CcPager extends ViewGroup {
-    interface Listener { void onPageChanged(int page); }
+    /** A modal layer over the pages and the marks: the picker or the capture sheet. */
+    interface Sheet {
+        void draw(CcLook l);
+
+        /** A tap at (x, y) in units. False closes the sheet. */
+        boolean tap(CcLook l, float x, float y);
+
+        default void opened(CcPager pager) { }
+
+        default void closed() { }
+    }
+
+    interface Listener {
+        void onPageChanged(int page);
+    }
+
+    private static final long SLIDE_MS = 280;
+    private static final float SWIPE = 150f;
+    private static final float DOT_Y = 556f;
+
+    private final CcLook mLook;
+    private final CcBackdrop mBackdrop;
+    private Listener mListener;
+    private Sheet mSheet;
 
     private int mPage;
-    private float mOffset;            // in pages, eased toward mPage
+    private float mOffset;            // in pages; equals mPage once settled
     private ValueAnimator mAnim;
-    private float mDownX, mDownY;
-    private boolean mDragging;
-    private final int mSlop;
-    private Listener mListener;
-    private final CcDraw mDots = new CcDraw();
-    private boolean mDotTap;
 
-    CcPager(Context ctx) {
+    private float mDownX, mDownY;     // pixels, where the finger went down
+    private float mAnchorX, mFrom;    // where a drag took hold, and the offset then
+    private boolean mDragging, mDotTap, mSheetTouch;
+    private int mDotDown = -1;
+
+    CcPager(Context ctx, CcLook look, CcBackdrop backdrop) {
         super(ctx);
-        mSlop = ViewConfiguration.get(ctx).getScaledTouchSlop();
+        mLook = look;
+        mBackdrop = backdrop;
         setWillNotDraw(false);
     }
 
-    /** A modal layer drawn over the pages and the dots (the dashboard's option picker). */
-    interface Overlay {
-        boolean isOpen();
-        void draw(Canvas c, int w, int h);
+    void setListener(Listener l) {
+        mListener = l;
     }
 
-    private Overlay mOverlay;
-
-    void setOverlay(Overlay o) { mOverlay = o; }
-
-    // Dot geometry in view pixels, as NanoMenu::renderCcPageDots sizes it from the panel height.
-    private float dotR() { return Math.max(2f, getHeight() * 0.0105f); }
-    private float dotGap() { return dotR() * 3.6f; }
-    private float dotY() { return getHeight() - dotR() * 3.4f; }
-    private float dotX(int i) {
-        return getWidth() * 0.5f + (i - (getChildCount() - 1) * 0.5f) * dotGap();
+    int page() {
+        return mPage;
     }
 
-    /**
-     * Page dots, a port of the nano CC's: each dot brightens and stretches into a short pill as
-     * its page slides in, over a soft shadow so they read on cards and on the app grid alike.
-     */
-    @Override
-    protected void dispatchDraw(Canvas c) {
-        super.dispatchDraw(c);
-        final int n = getChildCount();
-        if (n >= 2) {
-            final float r = dotR(), cy = dotY();
-            for (int i = 0; i < n; i++) {
-                final float act = Math.max(0f, Math.min(1f, 1f - Math.abs(mOffset - i)));
-                final float cx = dotX(i);
-                final float br = 0.30f + 0.62f * act;
-                final float halfW = r * (1f + 1.4f * act);
-                mDots.round(c, cx - halfW, cy - r + 1f, halfW * 2f, r * 2f, r, CcDraw.argb(0.35f, 0f, 0f, 0f));
-                mDots.round(c, cx - halfW, cy - r, halfW * 2f, r * 2f, r, CcDraw.argb(0.92f, br, br, br));
-            }
-        }
-        if (mOverlay != null && mOverlay.isOpen()) mOverlay.draw(c, getWidth(), getHeight());
+    boolean settled() {
+        return (mAnim == null || !mAnim.isRunning()) && !mDragging && mOffset == mPage;
     }
 
-    /** Page dot under a view-space point, or -1. */
-    private int dotAt(float x, float y) {
-        if (mOverlay != null && mOverlay.isOpen()) return -1;
-        final float hit = dotGap() * 0.5f;
-        if (Math.abs(y - dotY()) > Math.max(hit, dotR() * 3f)) return -1;
-        for (int i = 0; i < getChildCount(); i++) if (Math.abs(x - dotX(i)) <= hit) return i;
-        return -1;
+    // ------------------------------------------------------------------ sheets
+
+    Sheet sheet() {
+        return mSheet;
     }
 
-    void setListener(Listener l) { mListener = l; }
+    void showSheet(Sheet s) {
+        closeSheet();
+        mSheet = s;
+        s.opened(this);
+        invalidate();
+    }
 
-    int getPage() { return mPage; }
+    void closeSheet() {
+        final Sheet s = mSheet;
+        if (s == null) return;
+        mSheet = null;
+        s.closed();
+        invalidate();
+    }
+
+    // ------------------------------------------------------------------ pages
 
     void setPage(int page, boolean animate) {
         page = Math.max(0, Math.min(getChildCount() - 1, page));
         final boolean changed = page != mPage;
         mPage = page;
         if (mAnim != null) mAnim.cancel();
-        if (!animate) {
+        mAnim = null;
+        if (!animate || mLook.col.reduceMotion || getWidth() <= 0) {
             mOffset = page;
-            layoutChildren();
+            placePages();
         } else {
-            mAnim = ValueAnimator.ofFloat(mOffset, page);
-            mAnim.setDuration(260);
-            mAnim.setInterpolator(new DecelerateInterpolator(1.6f));
-            mAnim.addUpdateListener(a -> {
-                mOffset = (float) a.getAnimatedValue();
-                layoutChildren();
-            });
-            mAnim.start();
+            final float from = mOffset, dist = Math.abs(page - from);
+            if (dist < 1e-4f) {
+                mOffset = page;
+                placePages();
+            } else {
+                final ValueAnimator a = ValueAnimator.ofFloat(from, page);
+                a.setDuration(Math.round(SLIDE_MS * Math.max(.35f, Math.min(1f, dist))));
+                a.setInterpolator(t -> t * t * (3f - 2f * t));
+                a.addUpdateListener(v -> {
+                    mOffset = (float) v.getAnimatedValue();
+                    placePages();
+                });
+                mAnim = a;
+                a.start();
+            }
         }
         if (changed && mListener != null) mListener.onPageChanged(page);
     }
@@ -118,23 +131,90 @@ final class CcPager extends ViewGroup {
     }
 
     @Override
+    protected void onSizeChanged(int w, int h, int ow, int oh) {
+        super.onSizeChanged(w, h, ow, oh);
+        mLook.layout(w, h);
+    }
+
+    @Override
     protected void onLayout(boolean changed, int l, int t, int r, int b) {
         final int w = r - l, h = b - t;
         for (int i = 0; i < getChildCount(); i++) getChildAt(i).layout(0, 0, w, h);
-        layoutChildren();
+        placePages();
     }
 
-    private void layoutChildren() {
+    private void placePages() {
         final int w = getWidth();
         for (int i = 0; i < getChildCount(); i++) {
             final View v = getChildAt(i);
-            final float x = (i - mOffset) * w;
-            v.setTranslationX(x);
-            invalidate();
-            // off-screen pages are not drawn and not focusable
+            v.setTranslationX((i - mOffset) * w);
+            // a page out of sight is neither drawn nor touched
             v.setVisibility(Math.abs(i - mOffset) < 1f ? VISIBLE : INVISIBLE);
         }
+        invalidate();
     }
+
+    // ------------------------------------------------------------------ drawing
+
+    @Override
+    protected void dispatchDraw(Canvas c) {
+        mBackdrop.draw(c, getWidth(), getHeight(), mLook.col);
+        super.dispatchDraw(c);
+        mLook.begin(c);
+        drawDots();
+        if (mSheet != null) mSheet.draw(mLook);
+    }
+
+    /** How far page i is in view, 1 when it fills the panel. */
+    private float act(int i) {
+        return Math.max(0f, Math.min(1f, 1f - Math.abs(mOffset - i)));
+    }
+
+    /**
+     * The page marks under the sliders: the current one a short bar in the accent, fading across
+     * with the slide so the mark follows the finger (the home's renderCcPageDots).
+     */
+    private void drawDots() {
+        final int n = getChildCount();
+        if (n < 2) return;
+        final float s = mLook.s, d = Math.max(3f, 5f * s) / s;   // units
+        float total = 0f;
+        for (int i = 0; i < n; i++) total += d + 13f * act(i);
+        total += 9f * (n - 1);
+        float x = mLook.uw * .5f - total * .5f;
+        final int mut = mLook.col.muted, acc = mLook.col.accent;
+        for (int i = 0; i < n; i++) {
+            final float a = act(i), w = d + 13f * a;
+            mLook.round(x, DOT_Y - d * .5f, w, d, d * .5f, CcColour.mix(mut, acc, a), .45f + .55f * a);
+            x += w + 9f;
+        }
+    }
+
+    /** The mark nearest a point (pixels), or -1 when the point is not on the marks. */
+    private int dotAt(float px, float py) {
+        final int n = getChildCount();
+        if (n < 2 || mSheet != null) return -1;
+        final float s = mLook.s, ux = px / s, uy = py / s;
+        if (Math.abs(uy - DOT_Y) > 20f) return -1;
+        final float d = Math.max(3f, 5f * s) / s;
+        float total = 0f;
+        for (int i = 0; i < n; i++) total += d + 13f * act(i);
+        total += 9f * (n - 1);
+        float x = mLook.uw * .5f - total * .5f;
+        int best = -1;
+        float bestDist = 24f;
+        for (int i = 0; i < n; i++) {
+            final float w = d + 13f * act(i), centre = x + w * .5f, dist = Math.abs(ux - centre);
+            if (dist <= bestDist) {
+                bestDist = dist;
+                best = i;
+            }
+            x += w + 9f;
+        }
+        return best;
+    }
+
+    // ------------------------------------------------------------------ touch
 
     @Override
     public boolean onInterceptTouchEvent(MotionEvent e) {
@@ -143,18 +223,44 @@ final class CcPager extends ViewGroup {
                 mDownX = e.getX();
                 mDownY = e.getY();
                 mDragging = false;
-                mDotTap = dotAt(mDownX, mDownY) >= 0;
-                return mDotTap;
+                mDotTap = false;
+                mSheetTouch = false;
+                if (mSheet != null) {
+                    mSheetTouch = true;        // the sheet is modal: the page under it sees nothing
+                    return true;
+                }
+                if (mAnim != null && mAnim.isRunning()) {
+                    // a finger on a sliding page takes hold of it where it is
+                    mAnim.cancel();
+                    mAnim = null;
+                    beginDrag(e.getX());
+                    return true;
+                }
+                mDotDown = dotAt(mDownX, mDownY);
+                if (mDotDown >= 0) {
+                    mDotTap = true;
+                    return true;
+                }
+                return false;
             case MotionEvent.ACTION_MOVE: {
-                final float dx = e.getX() - mDownX, dy = e.getY() - mDownY;
-                if (Math.abs(dx) > mSlop * 2 && Math.abs(dx) > 2f * Math.abs(dy)) {
-                    mDragging = true;
+                // a gesture that began before a sheet opened (the hold that opened it) runs out on its page
+                if (mSheet != null) return false;
+                final float dx = (e.getX() - mDownX) / mLook.s, dy = (e.getY() - mDownY) / mLook.s;
+                if (Math.abs(dx) > CcPage.TAP_SLOP && Math.abs(dx) > 2f * Math.abs(dy)) {
+                    beginDrag(e.getX());
                     return true;
                 }
                 return false;
             }
+            default:
+                return false;
         }
-        return false;
+    }
+
+    private void beginDrag(float x) {
+        mDragging = true;
+        mAnchorX = x;
+        mFrom = mOffset;
     }
 
     @Override
@@ -162,39 +268,47 @@ final class CcPager extends ViewGroup {
         final int w = Math.max(1, getWidth());
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                mDownX = e.getX();
-                mDownY = e.getY();
                 return true;
-            case MotionEvent.ACTION_MOVE: {
-                if (!mDragging) return true;
-                if (mAnim != null) mAnim.cancel();
-                float off = mPage - (e.getX() - mDownX) / w;
-                off = Math.max(-0.15f, Math.min(getChildCount() - 0.85f, off));
-                mOffset = off;
-                layoutChildren();
+            case MotionEvent.ACTION_MOVE:
+                if (mDragging) {
+                    final float off = mFrom - (e.getX() - mAnchorX) / w;
+                    mOffset = Math.max(-.15f, Math.min(getChildCount() - .85f, off));
+                    placePages();
+                }
                 return true;
-            }
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL: {
-                if (mDotTap) {
-                    mDotTap = false;
-                    final int d = dotAt(e.getX(), e.getY());
-                    if (e.getActionMasked() == MotionEvent.ACTION_UP && d >= 0) setPage(d, true);
+                final boolean up = e.getActionMasked() == MotionEvent.ACTION_UP;
+                final float dx = (e.getX() - mDownX) / mLook.s, dy = (e.getY() - mDownY) / mLook.s;
+                if (mSheetTouch) {
+                    mSheetTouch = false;
+                    final Sheet s = mSheet;
+                    if (up && s != null && dx * dx + dy * dy < CcPage.TAP_SLOP * CcPage.TAP_SLOP
+                            && !s.tap(mLook, mDownX / mLook.s, mDownY / mLook.s)) {
+                        if (mSheet == s) closeSheet();
+                    }
+                    invalidate();
                     return true;
                 }
-                if (!mDragging) return true;
-                mDragging = false;
-                final float dx = e.getX() - mDownX, dy = e.getY() - mDownY;
-                // the nano CC pages on a 120 design-unit drag (of 640): 3/16 of the width
-                int target = mPage;
-                if (e.getActionMasked() == MotionEvent.ACTION_UP
-                        && Math.abs(dx) > w * 0.1875f && Math.abs(dx) > 2f * Math.abs(dy)) {
-                    target = dx < 0 ? mPage + 1 : mPage - 1;
+                if (mDotTap) {
+                    mDotTap = false;
+                    if (up && dotAt(e.getX(), e.getY()) == mDotDown && mDotDown >= 0) setPage(mDotDown, true);
+                    return true;
                 }
-                setPage(target, true);
+                if (mDragging) {
+                    mDragging = false;
+                    int target = Math.round(mOffset);
+                    if (up && Math.abs(dx) > SWIPE && Math.abs(dx) > 2f * Math.abs(dy)) {
+                        target = dx < 0 ? mPage + 1 : mPage - 1;
+                    } else if (Math.abs(mOffset - mPage) < .5f) {
+                        target = mPage;
+                    }
+                    setPage(target, true);
+                }
                 return true;
             }
+            default:
+                return true;
         }
-        return true;
     }
 }

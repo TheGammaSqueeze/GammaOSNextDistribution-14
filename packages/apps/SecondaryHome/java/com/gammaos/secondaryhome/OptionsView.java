@@ -1,25 +1,24 @@
 package com.gammaos.secondaryhome;
 
 import android.content.Context;
-import android.graphics.Canvas;
 import android.os.SystemProperties;
 import android.view.MotionEvent;
-import android.view.View;
 
 /**
- * Control centre "Screen Options" page (page 2), ported from NanoMenu::renderCcSettings and
- * ccOnSettingsTap. Same props as the nano CC, so the choice is shared by both modes.
+ * The third page, the bottom screen's options: Double Tap to Wake, Screen Timeout, and Dual Screen
+ * Mode for the app that runs. The same properties as the home's options page (renderCcSettings),
+ * so a choice made in either mode holds in both. The home's Screen Rotation row is not here: in
+ * Android mode nothing would apply it.
  */
-final class OptionsView extends View {
+final class OptionsView extends CcPage {
     static final int[] TIMEOUT_MS = {0, 15000, 30000, 60000, 120000, 300000};
     private static final String[] TIMEOUT_LBL = {"Never", "15s", "30s", "1 min", "2 min", "5 min"};
-    private static final int ROWS = 2;
+    private static final int ROWS = 3;
 
-    private final CcDraw mD = new CcDraw();
     private float mDownX, mDownY;
 
-    OptionsView(Context ctx) {
-        super(ctx);
+    OptionsView(Context ctx, Host host) {
+        super(ctx, host, "cc-options");
     }
 
     static boolean doubleTapWake() {
@@ -30,74 +29,96 @@ final class OptionsView extends View {
         return SystemProperties.getInt(CcState.PROP_TIMEOUT, 30000);
     }
 
-    private static float rowY(int i) { return 66f + i * (74f + 16f); }
+    private static String timeoutLabel(int ms) {
+        for (int k = 0; k < TIMEOUT_MS.length; k++) if (TIMEOUT_MS[k] == ms) return CcText.tr(TIMEOUT_LBL[k]);
+        return (ms / 1000) + "s";
+    }
 
     @Override
-    protected void onDraw(Canvas c) {
-        final CcDraw d = mD;
-        c.drawColor(CcDraw.BG);
-        c.save();
-        d.begin(c, getWidth(), getHeight());
-        d.header(c, "SCREEN OPTIONS", 10, 8);
+    protected long fixedSig() {
+        final CcState.Ctx c = mHost.state().ctx;
+        long h = mix(3, doubleTapWake() ? 1 : 0);
+        h = mix(h, sleepTimeoutMs());
+        h = mix(h, c.dualApp);
+        h = mix(h, c.dualApp != null && CcPkgList.has(CcPkgList.PRIMARY, c.dualApp) ? 1 : 0);
+        return mix(h, mPress);
+    }
+
+    @Override
+    protected void drawFixed() {
+        final CcLook l = mLook;
+        l.brand();
+        l.title(CcText.caps("Control Centre"), "", CcText.tr("Screen options"), l.uw - CcLook.MARGIN);
         final boolean dtw = doubleTapWake();
         final int tms = sleepTimeoutMs();
-        for (int i = 0; i < ROWS; i++) {
-            final float rx = 20, ry = rowY(i), rw = 600, rh = 74;
-            d.round(c, rx, ry, rw, rh, 14f, CcDraw.argb(0.95f, 0.075f, 0.082f, 0.11f));
-            final String label, desc;
-            String val = null;
-            final boolean on;
-            if (i == 0) {
-                label = "Double Tap to Wake";
-                desc = "Two taps to wake the bottom screen";
-                val = dtw ? "On" : "Off";
-                on = dtw;
-            } else {
-                label = "Screen Timeout";
-                desc = "Auto-sleep the bottom screen when idle";
-                for (int k = 0; k < TIMEOUT_MS.length; k++) if (TIMEOUT_MS[k] == tms) val = TIMEOUT_LBL[k];
-                if (val == null) val = (tms / 1000) + "s";
-                on = tms > 0;
-            }
-            d.textL(c, label, rx + 18, ry + 14, 15f, CcDraw.rgb(0.92f, 0.94f, 0.98f));
-            d.textL(c, desc, rx + 18, ry + 44, 11f, CcDraw.rgb(0.52f, 0.57f, 0.68f));
-            final float pw = 120, ph = 44, pxx = rx + rw - pw - 16, pyy = ry + (rh - ph) * 0.5f;
-            d.round(c, pxx, pyy, pw, ph, ph * 0.5f,
-                    on ? CcDraw.rgb(0.15f, 0.45f, 0.26f) : CcDraw.rgb(0.13f, 0.14f, 0.17f));
-            d.textC(c, val, pxx + pw * 0.5f, pyy + (ph - 14f) * 0.5f, 14f, CcDraw.rgb(0.95f, 0.97f, 1f));
-        }
-        d.textC(c, "Tap a row to change", 320, CcDraw.DH - 52f, 11f, CcDraw.rgb(0.44f, 0.49f, 0.60f));
-        c.restore();
+        l.row(0, "tap", CcText.tr("Double Tap to Wake"), CcText.tr("Two taps to wake the bottom screen"),
+                CcText.tr(dtw ? "On" : "Off"), dtw, mPress == 0);
+        l.row(1, "timer", CcText.tr("Screen Timeout"), CcText.tr("Auto-sleep the bottom screen when idle"),
+                timeoutLabel(tms), tms > 0, mPress == 1);
+        final String app = mHost.state().ctx.dualApp;
+        final boolean can = app != null;
+        final boolean on = can && CcPkgList.has(CcPkgList.PRIMARY, app);
+        l.row(2, "dual", CcText.tr("Dual Screen Mode"),
+                CcText.tr(can ? "The app uses both screens" : "For an app running from the home"),
+                !can ? "-" : CcText.tr(on ? "On" : "Off"), on, mPress == 2);
+        l.foot(CcText.tr("Tap a row to change"));
+    }
+
+    @Override
+    protected long liveSig() {
+        final CcState st = mHost.state();
+        return mix(mix(5, st.battPct * 7L + st.battState), st.clock);
+    }
+
+    @Override
+    protected void drawLive() {
+        mLook.status(mHost.state());
     }
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
-        final float px = mD.dx(e.getX()), py = mD.dy(e.getY());
-        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
-            mDownX = px;
-            mDownY = py;
-        } else if (e.getActionMasked() == MotionEvent.ACTION_UP) {
-            final float ddx = px - mDownX, ddy = py - mDownY;
-            if (ddx * ddx + ddy * ddy < 400f) onTap(mDownX, mDownY);
+        final float x = ux(e), y = uy(e);
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN: {
+                mDownX = x;
+                mDownY = y;
+                final int r = mLook.rowAt(x, y, ROWS);
+                if (r >= 0) pressDown(r);
+                return true;
+            }
+            case MotionEvent.ACTION_MOVE:
+                if (moved(x - mDownX, y - mDownY)) pressCancel();
+                return true;
+            case MotionEvent.ACTION_UP:
+                pressCancel();
+                if (!moved(x - mDownX, y - mDownY)) tap(mLook.rowAt(mDownX, mDownY, ROWS));
+                return true;
+            case MotionEvent.ACTION_CANCEL:
+                pressCancel();
+                return true;
+            default:
+                return true;
         }
-        return true;
     }
 
-    private void onTap(float px, float py) {
-        for (int i = 0; i < ROWS; i++) {
-            final float ry = rowY(i);
-            if (px < 20 || px > 620 || py < ry || py > ry + 74) continue;
-            if (i == 0) {
+    private void tap(int row) {
+        switch (row) {
+            case 0:
                 SystemProperties.set(CcState.PROP_DOUBLETAP, doubleTapWake() ? "0" : "1");
-            } else {
+                break;
+            case 1: {
                 final int tms = sleepTimeoutMs();
                 int idx = 0;
                 for (int k = 0; k < TIMEOUT_MS.length; k++) if (TIMEOUT_MS[k] == tms) idx = k;
-                idx = (idx + 1) % TIMEOUT_MS.length;
-                SystemProperties.set(CcState.PROP_TIMEOUT, Integer.toString(TIMEOUT_MS[idx]));
+                SystemProperties.set(CcState.PROP_TIMEOUT, Integer.toString(TIMEOUT_MS[(idx + 1) % TIMEOUT_MS.length]));
+                break;
             }
-            invalidate();
-            return;
+            case 2:
+                mHost.toggleDualMode();
+                break;
+            default:
+                return;
         }
+        invalidate();
     }
 }

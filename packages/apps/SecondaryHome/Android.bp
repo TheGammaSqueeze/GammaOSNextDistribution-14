@@ -1,5 +1,5 @@
-// GammaOS SecondaryHome: the secondary-display home in normal Android mode, a port of the
-// nano Control Centre (dashboard, application grid, screen options) to a single Activity.
+// GammaOS SecondaryHome: the secondary-display home in Android mode, carrying the GammaOS Control
+// Centre (dashboard, apps, screen options, buttons) drawn as the nano home draws its own.
 android_app {
     name: "SecondaryHome",
 
@@ -12,12 +12,4 @@ android_app {
     platform_apis: true,
     certificate: "platform",
     privileged: false,
-
-    static_libs: [
-        "com.google.android.material_material",
-        "androidx.appcompat_appcompat",
-        "androidx.cardview_cardview",
-        "androidx.recyclerview_recyclerview",
-        "androidx-constraintlayout_constraintlayout",
-    ],
 }

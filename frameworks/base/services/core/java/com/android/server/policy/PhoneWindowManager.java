@@ -3437,7 +3437,7 @@ public class PhoneWindowManager implements WindowManagerPolicy {
                         android.os.SystemProperties.set(
                                 "sys.gammaos.nano.cc.exit_app", "0");
                         Slog.i(TAG, "GammaOS Nano: Control Center asked to exit the app");
-                        mHandler.post(this::backLongPress);
+                        mHandler.post(this::gammaCcExitApp);
                     }
                     Thread.sleep(100);
                 } catch (InterruptedException ie) {
@@ -9536,8 +9536,43 @@ public class PhoneWindowManager implements WindowManagerPolicy {
         }
     }
 
+    // Choosing a button: while the Control Center's page waits for a press, the pad belongs to
+    // it. The page sets sys.gammaos.cc.capture to the uptime (ms) it waits until; what is
+    // pressed comes back in sys.gammaos.cc.captured as "scan", or "scan+scan" for two buttons
+    // held together. Nothing pressed meanwhile reaches an app, nor does its release after. The
+    // power button is left alone. A page that dies leaves no trace: the time simply passes.
+    private final ArrayList<Integer> mGammaCcCaptureHeld = new ArrayList<>();
+
+    private boolean gammaCcCaptureEvent(KeyEvent event) {
+        final Integer scan = event.getScanCode();
+        if (event.getAction() != KeyEvent.ACTION_DOWN) {
+            return mGammaCcCaptureHeld.remove(scan);
+        }
+        if (mGammaCcCaptureHeld.contains(scan)) return true;
+        if (scan <= 0 || event.getRepeatCount() != 0
+                || event.getKeyCode() == KeyEvent.KEYCODE_POWER) return false;
+        final long until = SystemProperties.getLong("sys.gammaos.cc.capture", 0);
+        final long now = SystemClock.uptimeMillis();
+        // (the page waits seconds, not minutes: a time far off is not one it set)
+        if (until <= now || until - now > 60_000) {
+            // whatever is still listed was let go unseen (a pad that disconnected)
+            mGammaCcCaptureHeld.clear();
+            return false;
+        }
+        mGammaCcCaptureHeld.add(scan);
+        if (mGammaCcCaptureHeld.size() <= 2) {
+            final String held = mGammaCcCaptureHeld.size() == 1 ? scan.toString()
+                    : mGammaCcCaptureHeld.get(0) + "+" + scan;
+            mHandler.post(() -> SystemProperties.set("sys.gammaos.cc.captured", held));
+        }
+        return true;
+    }
+
     // A key event before it is queued: true when it was the Control Center button and is taken.
     private boolean gammaCcKeyEvent(KeyEvent event) {
+        synchronized (mGammaCcCaptureHeld) {
+            if (gammaCcCaptureEvent(event)) return true;
+        }
         if (!mDefaultDisplayPolicy.isAwake()) return false;
         gammaCcComboEvent(event);
         final int scan = gammaCcKeyScan();
@@ -9585,16 +9620,44 @@ public class PhoneWindowManager implements WindowManagerPolicy {
 
     // GammaOS dual screen, launcher mode: the bottom screen's logical display is named by
     // persist.gammaos.nano.cc.bottomdisplay (the same id nano uses); its home is the GammaOS
-    // secondary home activity (vendor gammaos-sechome.sh places it there), an ordinary task, so
-    // it is told apart by package. Tasks come top first.
+    // secondary home activity, placed there by the window manager (persist.gammaos.secondary_home)
+    // in a home root task, or started as an ordinary task, so it is told apart by package. Tasks
+    // come top first.
     private static final String GAMMA_SECONDARY_HOME_PKG = "com.gammaos.secondaryhome";
     private static final String GAMMA_SECONDARY_HOME_SVC =
             "com.gammaos.secondaryhome.OverlayService";
     private static final String GAMMA_SECONDARY_HOME_TOGGLE =
             "com.gammaos.secondaryhome.TOGGLE_OVERLAY";
 
+    private static final String GAMMA_SECONDARY_HOME_HIDE =
+            "com.gammaos.secondaryhome.HIDE_OVERLAY";
+    private static final String GAMMA_SECONDARY_HOME_DISPLAY = "display";
+
+    // The console's second built-in panel, or -1: a monitor or a virtual display is not one.
+    private int gammaSecondPanelDisplayId() {
+        if (mDisplayManager == null) return -1;
+        for (Display d : mDisplayManager.getDisplays()) {
+            if (d.getDisplayId() != DEFAULT_DISPLAY && d.getType() == Display.TYPE_INTERNAL) {
+                return d.getDisplayId();
+            }
+        }
+        return -1;
+    }
+
+    // The bottom panel. A console whose vendor does not name it has the default display there
+    // when it has two panels (RG DS, RG DS Plus), and none when it has one.
     private int gammaBottomDisplayId() {
-        return SystemProperties.getInt("persist.gammaos.nano.cc.bottomdisplay", -1);
+        final int named = SystemProperties.getInt("persist.gammaos.nano.cc.bottomdisplay", -1);
+        if (named >= 0) return named;
+        return gammaSecondPanelDisplayId() >= 0 ? DEFAULT_DISPLAY : -1;
+    }
+
+    // The panel the games are on: the other one.
+    private int gammaTopDisplayId() {
+        final int named = SystemProperties.getInt("persist.gammaos.nano.cc.topdisplay", -1);
+        if (named >= 0) return named;
+        final int second = gammaSecondPanelDisplayId();
+        return second >= 0 && gammaBottomDisplayId() == DEFAULT_DISPLAY ? second : DEFAULT_DISPLAY;
     }
 
     private java.util.List<ActivityTaskManager.RootTaskInfo> gammaBottomTasks() {
@@ -9613,29 +9676,79 @@ public class PhoneWindowManager implements WindowManagerPolicy {
                 || GAMMA_SECONDARY_HOME_PKG.equals(t.topActivity.getPackageName());
     }
 
+    // A root task whose activity is gone (its process died, the record is on its way out) does not
+    // count: the panel shows nothing.
+    private static boolean gammaHasLiveTask(java.util.List<ActivityTaskManager.RootTaskInfo> tasks) {
+        for (ActivityTaskManager.RootTaskInfo t : tasks) {
+            if (t.topActivity != null) return true;
+        }
+        return false;
+    }
+
+    // The bottom panel lost its home and nothing put it back: the button starts it there again
+    // instead of leaving the panel black. Only a second panel; a default display always keeps its
+    // primary home.
+    private void gammaRestoreBottomHome(int disp) {
+        if (disp == DEFAULT_DISPLAY) return;
+        if (SystemProperties.get("persist.gammaos.secondary_home", "").trim().isEmpty()) return;
+        Slog.i(TAG, "GammaOS: mode button, nothing on display " + disp + ", its home started again");
+        mActivityTaskManagerInternal.startHomeOnDisplay(mCurrentUserId, "gammaCcBottomEmpty", disp,
+                false /* allowInstrumenting */, false /* fromHomeKey */);
+    }
+
+    // The home that is the Control Center itself, where no window over it is needed.
+    private static boolean gammaIsCentreHome(ActivityTaskManager.RootTaskInfo t) {
+        return t.topActivity != null
+                && GAMMA_SECONDARY_HOME_PKG.equals(t.topActivity.getPackageName());
+    }
+
+    private void gammaCentreOverlay(String action, int disp) {
+        final Intent overlay = new Intent(action)
+                .setComponent(new ComponentName(GAMMA_SECONDARY_HOME_PKG, GAMMA_SECONDARY_HOME_SVC))
+                .putExtra(GAMMA_SECONDARY_HOME_DISPLAY, disp);
+        try {
+            mContext.startServiceAsUser(overlay, UserHandle.CURRENT);
+        } catch (Exception e) {
+            Slog.w(TAG, "GammaOS: mode button, overlay service start failed", e);
+        }
+    }
+
     // A dual screen app presenting on the bottom screen from the top one (WM publishes it).
     private boolean gammaBottomPresentation() {
         final int disp = gammaBottomDisplayId();
         return disp >= 0 && !SystemProperties.get("sys.gammaos.presentation." + disp, "").isEmpty();
     }
 
-    // The Control Center in launcher mode, shown or hidden: the bottom app in front -> the
-    // centre over it; the home in front with an app behind -> that app back in front; nothing
-    // but the home down there -> the centre is what is showing already.
+    // The Control Center in launcher mode, shown or hidden: up as a window -> away again; an app
+    // (or another home) in front -> the centre over it; the home that is the centre in front
+    // with an app behind -> that app back in front; nothing but that home down there -> the
+    // centre is what is showing already.
     private void gammaToggleBottomLauncher() {
         final int disp = gammaBottomDisplayId();
+        if (disp < 0) return;
+        // Asked first: with the window up, what lies under it has no say (it may have exited
+        // meanwhile, and the display may even have no task left).
+        if ("1".equals(SystemProperties.get("sys.gammaos.cc_overlay." + disp, "0"))) {
+            Slog.i(TAG, "GammaOS: mode button, control centre away from display " + disp);
+            gammaCentreOverlay(GAMMA_SECONDARY_HOME_HIDE, disp);
+            return;
+        }
         final java.util.List<ActivityTaskManager.RootTaskInfo> tasks = gammaBottomTasks();
-        if (disp < 0 || tasks == null || tasks.isEmpty()) return;
+        if (tasks == null) return;
+        if (!gammaHasLiveTask(tasks)) {
+            gammaRestoreBottomHome(disp);
+            return;
+        }
         ActivityTaskManager.RootTaskInfo top = null;
         for (ActivityTaskManager.RootTaskInfo t : tasks) {
             if (t.topActivity != null && t.isVisible()) { top = t; break; }
         }
         if (top == null) top = tasks.get(0);
-        final ActivityOptions opts = ActivityOptions.makeBasic();
-        opts.setLaunchDisplayId(disp);
         // A presentation sits above every activity on the display: the only way to show the
         // centre over it is the overlay window, whatever task is in front underneath.
-        if (gammaIsBottomHome(top) && !gammaBottomPresentation()) {
+        if (gammaIsCentreHome(top) && !gammaBottomPresentation()) {
+            final ActivityOptions opts = ActivityOptions.makeBasic();
+            opts.setLaunchDisplayId(disp);
             for (ActivityTaskManager.RootTaskInfo t : tasks) {
                 if (gammaIsBottomHome(t)) continue;
                 Slog.i(TAG, "GammaOS: mode button, bottom app " + t.topActivity.getPackageName()
@@ -9652,15 +9765,68 @@ public class PhoneWindowManager implements WindowManagerPolicy {
         }
         // The control centre as an overlay WINDOW over the app, not an activity on top of it:
         // an activity would pause the app (SmartTube stopped its video), the window leaves it
-        // resumed and unaware. The same button toggles it off again.
-        Slog.i(TAG, "GammaOS: mode button, control centre over bottom app "
-                + top.topActivity.getPackageName() + " on display " + disp);
-        final Intent overlay = new Intent(GAMMA_SECONDARY_HOME_TOGGLE)
-                .setComponent(new ComponentName(GAMMA_SECONDARY_HOME_PKG, GAMMA_SECONDARY_HOME_SVC));
+        // resumed and unaware. The same button takes it away again.
+        Slog.i(TAG, "GammaOS: mode button, control centre over "
+                + (top.topActivity != null ? top.topActivity.getPackageName() : "an empty task")
+                + " on display " + disp);
+        gammaCentreOverlay(GAMMA_SECONDARY_HOME_TOGGLE, disp);
+    }
+
+    // The Control Center's Exit app button. Nano mode: exactly what a held Back does. Launcher
+    // mode, where a held Back is the player's own setting: the app on the top panel is left the
+    // same clean way. RetroArch and DraStic get their ESC, on which they save and quit; an app
+    // the player keeps in the background is only left for the home; any other is closed. The
+    // home itself is never closed.
+    private void gammaCcExitApp() {
+        if (SystemProperties.getBoolean("sys.gammaos.minimal_boot", false)) {
+            backLongPress();
+            return;
+        }
+        if (!mDefaultDisplayPolicy.isAwake() || !isUserSetupComplete() || keyguardOn()) return;
+        final int disp = gammaTopDisplayId();
+        String pkg = null;
         try {
-            mContext.startServiceAsUser(overlay, UserHandle.CURRENT);
+            for (ActivityTaskManager.RootTaskInfo t
+                    : ActivityTaskManager.getService().getAllRootTaskInfosOnDisplay(disp)) {
+                if (t.topActivity == null || !t.isVisible()) continue;
+                if (!gammaIsBottomHome(t)) pkg = t.topActivity.getPackageName();
+                break;
+            }
+        } catch (RemoteException e) {
+            return;
+        }
+        if (pkg == null) {
+            Slog.i(TAG, "GammaOS: exit app, nothing but the home on display " + disp);
+            return;
+        }
+        final String name = pkg.toLowerCase(java.util.Locale.ROOT);
+        if (name.contains("retroarch") || name.contains("drastic")) {
+            Slog.i(TAG, "GammaOS: exit app, ESC to " + pkg + " on display " + disp);
+            // the key goes to the focused display, which may be the one that was touched
+            mWindowManagerFuncs.moveDisplayToTopIfAllowed(disp);
+            mHandler.postDelayed(() -> triggerVirtualKeypress(KeyEvent.KEYCODE_ESCAPE), 150);
+            return;
+        }
+        if (com.android.server.dualstack.DualStackPropertyUtils.isKeepAliveInBackground(pkg)) {
+            Slog.i(TAG, "GammaOS: exit app, " + pkg + " stays in the background");
+            startDockOrHome(disp, false /*fromHomeKey*/, false /*awakenFromDreams*/);
+            return;
+        }
+        Slog.i(TAG, "GammaOS: exit app, closing " + pkg + " on display " + disp);
+        try {
+            // Tasks first, or the process would be started again for them.
+            for (ActivityManager.RecentTaskInfo t : ActivityTaskManager.getService()
+                    .getRecentTasks(100, 0, mCurrentUserId).getList()) {
+                if (t.baseActivity != null && pkg.equals(t.baseActivity.getPackageName())) {
+                    ActivityTaskManager.getService().removeTask(t.taskId);
+                }
+            }
+            // (a system dialog is only closed: its package is the system)
+            if (!"android".equals(pkg) && !"com.android.systemui".equals(pkg)) {
+                mContext.getSystemService(ActivityManager.class).forceStopPackage(pkg);
+            }
         } catch (Exception e) {
-            Slog.w(TAG, "GammaOS: mode button, overlay service start failed", e);
+            Slog.w(TAG, "GammaOS: exit app failed for " + pkg, e);
         }
     }
 

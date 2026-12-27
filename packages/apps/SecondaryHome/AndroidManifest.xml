@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- GammaOS SecondaryHome: home of the secondary display in normal Android mode, carrying the
-     nano Control Centre (dashboard, applications, screen options). It only runs when the
-     secondary display is granted system decorations; in nano mode no secondary home is started,
-     so this app stays inert. It advertises SECONDARY_HOME (not HOME/LAUNCHER) so it never
-     competes for the primary home and never shows as a drawer icon.
+<!-- GammaOS SecondaryHome: home of the secondary display in Android mode, carrying the GammaOS
+     Control Centre (dashboard, apps, screen options, buttons). It only runs when the secondary
+     display is granted system decorations; in nano mode no secondary home is started, so this app
+     stays inert. It advertises SECONDARY_HOME (not HOME/LAUNCHER) so it never competes for the
+     primary home and never shows as a drawer icon.
      persist.gammaos.secondary_home points at it explicitly. It runs as the system uid: the
      backlight nodes are system:system 0644 and the tiles set persist.gammaos.* props. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
@@ -19,16 +19,23 @@
     <uses-permission android:name="android.permission.REAL_GET_TASKS" />
     <uses-permission android:name="android.permission.READ_FRAME_BUFFER" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
-    <!-- the control centre as an overlay window over a bottom-screen app (OverlayService) -->
+    <!-- whose screens these are (the tasks of each display), and Back to app / Close app -->
+    <uses-permission android:name="android.permission.MANAGE_ACTIVITY_TASKS" />
+    <uses-permission android:name="android.permission.REORDER_TASKS" />
+    <!-- the control centre as an overlay window over a bottom-screen app (OverlayService), and
+         Dual Screen Mode moving an app's task to another display -->
     <uses-permission android:name="android.permission.INTERNAL_SYSTEM_WINDOW" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <application
+        android:name=".SecondaryHomeApp"
         android:allowBackup="false"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.SecondaryHome">
 
+        <!-- configChanges leaves out locale, layoutDirection and fontScale on purpose: the
+             activity is made again then and reads the words and the font size afresh. -->
         <activity
             android:name=".SecondaryHomeActivity"
             android:exported="true"
@@ -43,7 +50,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Started by PhoneWindowManager (same uid) on the pad's mode button: the control
+        <!-- Started by PhoneWindowManager (same uid) on the Control Centre button: the control
              centre floated over the app on the bottom screen, toggled by the same button. -->
         <service
             android:name=".OverlayService"
